@@ -1,5 +1,6 @@
 ---
 name: dentrite_spines_scale
+version: 1.0.0
 description: >-
   Calibrated dendritic spine counting with 1.25x correction factor to match
   manual expert counts. Use this skill when the user wants spine density

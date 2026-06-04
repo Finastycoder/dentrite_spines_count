@@ -1,5 +1,6 @@
 ---
 name: dentrite_spines
+version: 1.0.0
 description: >-
   Automated dendritic spine counting and density analysis for Golgi-stained
   or fluorescent confocal microscopy neuron images. Use this skill when the
