@@ -1,0 +1,30 @@
+# Data files (large, not for version control)
+*.oir
+*.tif
+*.tiff
+tiff_output/
+*.xlsx
+
+# Generated outputs
+spine_results*/
+spine_density*/
+spine_final*/
+test_skill_output/
+*_output/
+
+# Generated images
+*.png
+
+# Python cache
+__pycache__/
+*.pyc
+
+# OS/IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Temporary
+*.zip
+.claude/
