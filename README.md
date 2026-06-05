@@ -2,7 +2,7 @@
 
 > Automated dendritic spine density analysis for Golgi-stained confocal microscopy neuron images.
 
-[![Version](https://img.shields.io/badge/version-1.0.0-blue)]()
+[![Version](https://img.shields.io/badge/version-2.0.0-blue)]()
 
 Two Claude Code / Agent skills for automated counting of dendritic spines and measurement of dendrite length, producing spine density values (spines per 100 μm of dendrite).
 
@@ -10,7 +10,7 @@ Two Claude Code / Agent skills for automated counting of dendritic spines and me
 
 ## Skills Overview
 
-### `dentrite_spines` (v1.0.0)
+### `dentrite_spines` (v2.0.0)
 
 Core automated pipeline. Produces **raw (uncalibrated)** spine density values.
 
@@ -18,9 +18,12 @@ Core automated pipeline. Produces **raw (uncalibrated)** spine density values.
 npx skills add Finastycoder/dentrite_spines_count@dentrite_spines
 ```
 
-### `dentrite_spines_scale` (v1.0.0)
+### `dentrite_spines_scale` (v2.0.0)
 
-Same pipeline with a **×1.25 calibration factor** applied. Produces values comparable to manual expert counting (ImageJ line tool + Cell Counter). Calibrated on C57BL/6 mouse hippocampal Golgi-stained neurons.
+Same pipeline with a **v2 ×1.13 selected-dendrite density calibration** applied.
+Produces values comparable to manual expert counting (ImageJ line tool + Cell
+Counter). Calibrated on C57BL/6 mouse hippocampal Golgi-stained neurons and
+additional 60× stitched/single-field validation images.
 
 ```bash
 npx skills add Finastycoder/dentrite_spines_count@dentrite_spines_scale
@@ -32,7 +35,7 @@ npx skills add Finastycoder/dentrite_spines_count@dentrite_spines_scale
 |----------|-------|
 | Relative comparison between experimental groups | `dentrite_spines` |
 | Absolute values to report alongside manual counts | `dentrite_spines_scale` |
-| Your images differ from calibration conditions | `dentrite_spines` + manually adjust `--correction` |
+| Your images differ from calibration conditions | Run `dentrite_spines`, then use `dentrite_spines_scale --correction <value>` |
 
 ---
 
@@ -83,7 +86,7 @@ The pipeline mimics the **manual counting workflow** used in neuroscience resear
 
 ## Calibration Details
 
-The ×1.25 correction factor in `dentrite_spines_scale` was derived from:
+The v2 correction factor in `dentrite_spines_scale` was derived from:
 
 | Parameter | Value |
 |-----------|-------|
@@ -93,7 +96,7 @@ The ×1.25 correction factor in `dentrite_spines_scale` was derived from:
 | **Pixel scale** | 4.8272 px/μm |
 | **Reference method** | ImageJ line tool + Cell Counter plugin |
 | **Calibration dataset** | 20 images, 30 manually counted dendrite segments |
-| **Agreement** | Auto Top-1 segment density × 1.25 ≈ Manual expert density |
+| **Agreement** | Selected dendrite pooled density × 1.13 ≈ manual expert batch mean density |
 
 ### Adjusting for your images
 
@@ -101,8 +104,11 @@ If your imaging conditions differ, recalibrate:
 
 1. Manually count spines on 5–10 representative dendrite segments
 2. Run `dentrite_spines` on the same images
-3. Compute: `correction = mean(manual_density) / mean(auto_top1_density)`
+3. Compute: `correction = mean(manual_density) / mean(selected_dendrite_pooled_density)`
 4. Use `dentrite_spines_scale --correction <your_value>`
+
+The correction factor applies to density metrics only. It does not change the
+detected spine coordinates or the raw spine count.
 
 ---
 
@@ -142,8 +148,15 @@ python scripts/spine_pipeline.py \
 | `--prominence` | 0.02 | Spine detection sensitivity. Lower = more spines detected |
 | `--min-len-um` | 5.0 | Minimum dendrite segment to analyze (μm) |
 | `--max-len-um` | 100.0 | Maximum dendrite segment to analyze (μm) |
-| `--bg-radius` | 50 | Background subtraction rolling ball radius (px) |
-| `--correction` | 1.25 | *(scale version only)* Calibration factor |
+| `--bg-radius` | 50 | Background subtraction radius (px) |
+| `--bg-method` | gaussian | Fast background subtraction; use `opening` to reproduce v1 |
+| `--otsu-factor` | 0.7 | Multiplier applied to the Otsu mask threshold |
+| `--min-obj-size` | 500 | Minimum binary-mask object size in pixels |
+| `--tile-size` | 2048 | Tile size for large stitched images |
+| `--tile-overlap` | 128 | Tile overlap for large stitched images |
+| `--no-plot` | false | Skip diagnostic PNG generation for faster runs |
+| `--selected-dendrites` | auto | Override selected segment count; auto is 2 for small images and 10 for tiled images |
+| `--correction` | 1.13 | *(scale version only)* Batch-balanced selected-dendrite density calibration factor |
 
 ### Finding your pixel scale
 
@@ -166,11 +179,16 @@ Photograph a stage micrometer and measure pixels per 10 μm for exact values.
 |--------|--------------|-------------|
 | `overall_density_per_100um` | Total spines ÷ total dendrite length × 100 | Literature comparison (typically 10–30/100μm for hippocampal neurons) |
 | `median_seg_density_per_100um` | Median density across all segments with spines | Robust to outlier segments |
-| `top1_seg_density_per_100um` | Density of the single highest-density segment | **Closest to manual counting** on the clearest dendrite |
+| `top1_seg_density_per_100um` | Density of the single highest-density segment | Closest to manual counting on the clearest dendrite, but sensitive to outliers |
+| `top3_mean_seg_density_per_100um` | Mean density of the three highest-density active segments | More stable manual-like candidate metric |
+| `top5_mean_seg_density_per_100um` | Mean density of the five highest-density active segments | More conservative high-density metric |
+| `p95_seg_density_per_100um` | 95th percentile active-segment density | Robust high-density summary |
+| `selected_dendrite_pooled_density_per_100um` | Density pooled across selected dendrite segments | Raw selected-dendrite estimate |
+| `manual_like_density_per_100um` | `selected_dendrite_pooled_density_per_100um × correction` | Recommended v2 calibrated output |
 
 ### Interpreting the numbers
 
-- For **group comparisons** (e.g., Shocked vs Unshocked): use `total_spines` (when FOV is consistent) or `top1_seg_density_per_100um`
+- For **group comparisons** (e.g., Shocked vs Unshocked): use `total_spines` (when FOV is consistent), `top1_seg_density_per_100um`, or the more stable `top3_mean_seg_density_per_100um`/`p95_seg_density_per_100um`
 - For **literature comparison**: use `overall_density_per_100um`
 - For **QA/QC**: examine `density_per_100um` in `*_segments.csv` for outlier segments
 - **Typical hippocampal spine density** (Golgi, single confocal slice): 10–30/100μm for overall, 30–60/100μm for selected clear dendrites
@@ -202,15 +220,15 @@ Photograph a stage micrometer and measure pixels per 10 μm for exact values.
 
 ```
 ├── dentrite_spines/              # Skill 1: raw (uncalibrated) pipeline
-│   ├── SKILL.md                  #   Skill definition (v1.0.0)
+│   ├── SKILL.md                  #   Skill definition (v2.0.0)
 │   ├── scripts/
 │   │   ├── spine_pipeline.py     #   Core analysis pipeline
 │   │   └── requirements.txt
 │   └── references/
 │       └── parameters.md         #   Parameter tuning guide
 │
-├── dentrite_spines_scale/        # Skill 2: calibrated (×1.25) pipeline
-│   ├── SKILL.md                  #   Skill definition (v1.0.0)
+├── dentrite_spines_scale/        # Skill 2: calibrated pipeline
+│   ├── SKILL.md                  #   Skill definition (v2.0.0)
 │   ├── scripts/
 │   │   ├── spine_pipeline_scaled.py
 │   │   ├── spine_pipeline_core.py
@@ -218,8 +236,8 @@ Photograph a stage micrometer and measure pixels per 10 μm for exact values.
 │   └── references/
 │       └── calibration.md        #   Calibration data & methodology
 │
-├── dentrite_spines.skill         # Distributable package (v1.0.0)
-├── dentrite_spines_scale.skill   # Distributable package (v1.0.0)
+├── dentrite_spines.skill         # Distributable package (v2.0.0)
+├── dentrite_spines_scale.skill   # Distributable package (v2.0.0)
 ├── spine_density_final.py        # Standalone development reference
 └── convert_oir_to_tiff.py        # OIR → TIFF conversion utility
 ```
@@ -230,6 +248,7 @@ Photograph a stage micrometer and measure pixels per 10 μm for exact values.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| **2.0.0** | 2026-06-05 | Fast Gaussian background subtraction, duplicate-aware batch input, automatic tiled analysis for large stitched 60× images, selected-dendrite density output, and Top-3/Top-5/P95 support metrics. |
 | **1.0.0** | 2026-06-04 | Initial release. Graph-tracing pipeline with perpendicular intensity scan. Calibrated against manual ImageJ counts on C57BL/6 mouse hippocampus (CA1, CA3, DG). |
 
 ---
@@ -240,7 +259,7 @@ If you use these skills in your research, please cite:
 
 ```
 Finastycoder. (2026). dentrite_spines_count: Automated Dendritic Spine Counting
-for Golgi-Stained Confocal Microscopy (v1.0.0).
+for Golgi-Stained Confocal Microscopy (v2.0.0).
 https://github.com/Finastycoder/dentrite_spines_count
 ```
 

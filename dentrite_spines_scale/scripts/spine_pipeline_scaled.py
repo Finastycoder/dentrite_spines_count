@@ -2,12 +2,13 @@
 """
 Dendritic Spine Density Analysis — Calibrated Version
 =======================================================
-Same as dentrite_spines pipeline but applies a 1.25× correction factor
-to match manual expert counting on selected clear dendrites.
+Same as dentrite_spines pipeline but applies the v2 selected-dendrite
+correction factor to density metrics only, matching manual expert mean density
+across validation batches.
 
 The correction factor was calibrated against manual ImageJ counts on
 Golgi-stained C57 mouse hippocampal neurons (60x confocal, 4.8272 px/um).
-Calibration: auto_top1_density × 1.25 ≈ manual_expert_density.
+Calibration: selected_dendrite_pooled_density * 1.13 ~= manual batch mean.
 
 Usage:
   python spine_pipeline_scaled.py --input <dir> --px-per-um 4.8272
@@ -27,7 +28,7 @@ try:
     from spine_pipeline import (
         load_image, background_subtract, make_dendrite_mask,
         skeleton_to_graph, trace_segments, detect_spines_on_segment,
-        _visualize, analyze_image,
+        _visualize, analyze_image, collect_image_files,
     )
 except ImportError:
     # Fallback: copy of the core pipeline is expected alongside
@@ -40,8 +41,8 @@ import argparse
 import warnings
 warnings.filterwarnings('ignore')
 
-# Calibration factor (auto → manual)
-CORRECTION_FACTOR = 1.25
+# Calibration factor for v2 selected-dendrite density metrics.
+CORRECTION_FACTOR = 1.13
 
 
 def analyze_image_scaled(filepath, px_per_um=4.8272, correction=CORRECTION_FACTOR,
@@ -55,7 +56,7 @@ def analyze_image_scaled(filepath, px_per_um=4.8272, correction=CORRECTION_FACTO
         filepath, px_per_um=px_per_um, **kwargs
     )
 
-    # Apply correction factor to density values
+    # Apply correction factor to density values only.
     result['correction_factor'] = correction
     result['calibrated_overall_density_per_100um'] = round(
         result['overall_density_per_100um'] * correction, 1)
@@ -65,6 +66,19 @@ def analyze_image_scaled(filepath, px_per_um=4.8272, correction=CORRECTION_FACTO
         result['mean_seg_density_per_100um'] * correction, 1)
     result['calibrated_top1_seg_density_per_100um'] = round(
         result['top1_seg_density_per_100um'] * correction, 1)
+    result['calibrated_top3_mean_seg_density_per_100um'] = round(
+        result['top3_mean_seg_density_per_100um'] * correction, 1)
+    result['calibrated_top5_mean_seg_density_per_100um'] = round(
+        result['top5_mean_seg_density_per_100um'] * correction, 1)
+    result['calibrated_p95_seg_density_per_100um'] = round(
+        result['p95_seg_density_per_100um'] * correction, 1)
+    result['selected_dendrite_calibrated_mean_density_per_100um'] = round(
+        result['selected_dendrite_mean_density_per_100um'] * correction, 1)
+    result['selected_dendrite_calibrated_pooled_density_per_100um'] = round(
+        result['selected_dendrite_pooled_density_per_100um'] * correction, 1)
+    result['manual_like_density_per_100um'] = (
+        result['selected_dendrite_calibrated_pooled_density_per_100um']
+    )
 
     # Add calibrated columns to segments dataframe
     seg_df = result['segments_df']
@@ -77,7 +91,8 @@ def analyze_image_scaled(filepath, px_per_um=4.8272, correction=CORRECTION_FACTO
 
 
 def analyze_and_save(filepath, output_dir, px_per_um=4.8272,
-                      correction=CORRECTION_FACTOR, **kwargs):
+                      correction=CORRECTION_FACTOR, save_plot=True,
+                      **kwargs):
     """Run scaled analysis and save outputs."""
     filepath = Path(filepath)
     output_dir = Path(output_dir)
@@ -103,8 +118,9 @@ def analyze_and_save(filepath, output_dir, px_per_um=4.8272,
         json.dump(summary, f, indent=2)
 
     # Visualization with calibrated values
-    _visualize_scaled(filepath, result,
-                       output_dir / f"{stem}_analysis.png")
+    if save_plot:
+        _visualize_scaled(filepath, result,
+                          output_dir / f"{stem}_analysis.png")
 
     return result
 
@@ -129,9 +145,11 @@ def _visualize_scaled(filepath, result, out_path):
         axes[0].scatter(result['spines_df']['x'], result['spines_df']['y'],
                         c='red', s=6, alpha=0.7, edgecolors='white',
                         linewidths=0.2)
-    axes[0].set_title(f"Spines: {result['total_spines']} "
-                      f"(calibrated est: ~{int(result['total_spines'] * result['correction_factor'])})",
-                      fontsize=12)
+    axes[0].set_title(
+        f"Detected spines: {result['total_spines']} "
+        f"(density correction only)",
+        fontsize=12
+    )
     axes[0].axis('off')
 
     # 2. Density histogram (raw + calibrated)
@@ -158,7 +176,7 @@ def _visualize_scaled(filepath, result, out_path):
         f"{'=' * 30}\n\n"
         f"File: {result['file']}\n"
         f"Scale: {result['px_per_um']} px/um\n"
-        f"Calibration: ×{cf}\n\n"
+        f"Density calibration: ×{cf}\n\n"
         f"Segments:     {result['n_segments']}\n"
         f"Total spines: {result['total_spines']}\n"
         f"Length:       {result['total_dendrite_um']} um\n\n"
@@ -166,8 +184,16 @@ def _visualize_scaled(filepath, result, out_path):
         f"         RAW    CALIBRATED\n"
         f"Overall: {result['overall_density_per_100um']:>5}  "
         f"{result['calibrated_overall_density_per_100um']:>5} /100um\n"
+        f"Selected: {result['selected_dendrite_pooled_density_per_100um']:>5}  "
+        f"{result['manual_like_density_per_100um']:>5} /100um\n"
         f"Top 1:   {result['top1_seg_density_per_100um']:>5}  "
         f"{result['calibrated_top1_seg_density_per_100um']:>5} /100um\n"
+        f"Top 3:   {result['top3_mean_seg_density_per_100um']:>5}  "
+        f"{result['calibrated_top3_mean_seg_density_per_100um']:>5} /100um\n"
+        f"Top 5:   {result['top5_mean_seg_density_per_100um']:>5}  "
+        f"{result['calibrated_top5_mean_seg_density_per_100um']:>5} /100um\n"
+        f"P95:     {result['p95_seg_density_per_100um']:>5}  "
+        f"{result['calibrated_p95_seg_density_per_100um']:>5} /100um\n"
         f"Median:  {result['median_seg_density_per_100um']:>5}  "
         f"{result['calibrated_median_seg_density_per_100um']:>5} /100um\n"
     )
@@ -183,16 +209,25 @@ def _visualize_scaled(filepath, result, out_path):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Dendritic Spine Density — Calibrated (×1.25 correction)"
+        description="Dendritic Spine Density — Calibrated v2 manual-like density"
     )
     parser.add_argument('--input', '-i', default=None)
     parser.add_argument('--single', '-s', default=None)
     parser.add_argument('--output', '-o', default='spine_results_calibrated')
     parser.add_argument('--px-per-um', type=float, default=4.8272)
     parser.add_argument('--bg-radius', type=int, default=50)
+    parser.add_argument('--bg-method', choices=['gaussian', 'opening'],
+                        default='gaussian')
+    parser.add_argument('--otsu-factor', type=float, default=0.7)
+    parser.add_argument('--min-obj-size', type=int, default=500)
     parser.add_argument('--min-len-um', type=float, default=5.0)
     parser.add_argument('--max-len-um', type=float, default=100.0)
     parser.add_argument('--prominence', type=float, default=0.02)
+    parser.add_argument('--tile-size', type=int, default=2048)
+    parser.add_argument('--tile-overlap', type=int, default=128)
+    parser.add_argument('--max-pixels-auto-tile', type=int, default=4000000)
+    parser.add_argument('--selected-dendrites', type=int, default=None)
+    parser.add_argument('--no-plot', action='store_true')
     parser.add_argument('--correction', type=float, default=CORRECTION_FACTOR,
                         help=f'Calibration correction factor (default: {CORRECTION_FACTOR})')
     args = parser.parse_args()
@@ -202,17 +237,23 @@ def main():
             args.single, args.output, args.px_per_um,
             correction=args.correction,
             bg_radius=args.bg_radius,
+            bg_method=args.bg_method,
+            otsu_factor=args.otsu_factor,
+            min_obj_size=args.min_obj_size,
             min_len_um=args.min_len_um, max_len_um=args.max_len_um,
             prominence=args.prominence,
+            tile_size=args.tile_size,
+            tile_overlap=args.tile_overlap,
+            max_pixels_auto_tile=args.max_pixels_auto_tile,
+            selected_dendrites=args.selected_dendrites,
+            save_plot=not args.no_plot,
         )
         print(f"\nDone: {result['total_spines']} spines, "
-              f"calibrated density: "
-              f"{result['calibrated_top1_seg_density_per_100um']:.1f}/100um")
+              f"manual-like density: "
+              f"{result['manual_like_density_per_100um']:.1f}/100um")
     elif args.input:
         input_dir = Path(args.input)
-        files = sorted(list(input_dir.glob("*.tif")) +
-                       list(input_dir.glob("*.tiff")) +
-                       list(input_dir.glob("*.oir")))
+        files = collect_image_files(input_dir)
         if not files:
             sys.exit(f"No .tif/.oir files found in {args.input}")
 
@@ -223,13 +264,21 @@ def main():
             r = analyze_and_save(f, args.output, args.px_per_um,
                                   correction=args.correction,
                                   bg_radius=args.bg_radius,
+                                  bg_method=args.bg_method,
+                                  otsu_factor=args.otsu_factor,
+                                  min_obj_size=args.min_obj_size,
                                   min_len_um=args.min_len_um,
                                   max_len_um=args.max_len_um,
-                                  prominence=args.prominence)
+                                  prominence=args.prominence,
+                                  tile_size=args.tile_size,
+                                  tile_overlap=args.tile_overlap,
+                                  max_pixels_auto_tile=args.max_pixels_auto_tile,
+                                  selected_dendrites=args.selected_dendrites,
+                                  save_plot=not args.no_plot)
             s = {k: v for k, v in r.items() if not isinstance(v, pd.DataFrame)}
             all_summaries.append(s)
             print(f"{r['total_spines']} spines, "
-                  f"cal. dens: {s['calibrated_top1_seg_density_per_100um']:.1f}/100um")
+                  f"manual-like dens: {s['manual_like_density_per_100um']:.1f}/100um")
 
         with open(Path(args.output) / "batch_summary.json", 'w') as f:
             json.dump(all_summaries, f, indent=2)
@@ -239,8 +288,12 @@ def main():
         print(f"BATCH SUMMARY ({len(files)} images, ×{args.correction})")
         print(f"{'─' * 60}")
         print(f"Total spines:             {df['total_spines'].sum()}")
-        print(f"Calibrated mean density:  "
-              f"{df['calibrated_top1_seg_density_per_100um'].mean():.1f}/100um")
+        print(f"Manual-like mean density: "
+              f"{df['manual_like_density_per_100um'].mean():.1f}/100um")
+        print(f"Calibrated Top-3 mean:    "
+              f"{df['calibrated_top3_mean_seg_density_per_100um'].mean():.1f}/100um")
+        print(f"Calibrated P95 mean:      "
+              f"{df['calibrated_p95_seg_density_per_100um'].mean():.1f}/100um")
         print(f"\nResults: {args.output}/")
     else:
         parser.print_help()

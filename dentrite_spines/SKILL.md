@@ -1,6 +1,6 @@
 ---
 name: dentrite_spines
-version: 1.0.0
+version: 2.0.0
 description: >-
   Automated dendritic spine counting and density analysis for Golgi-stained
   or fluorescent confocal microscopy neuron images. Use this skill when the
@@ -73,6 +73,13 @@ python scripts/spine_pipeline.py \
 | `--max-len-um` | 100.0 | Maximum dendrite segment length (μm) |
 | `--prominence` | 0.02 | Spine detection sensitivity (lower = more spines) |
 | `--bg-radius` | 50 | Background subtraction radius (px) |
+| `--bg-method` | gaussian | Fast Gaussian background subtraction; use `opening` to reproduce v1 behavior |
+| `--otsu-factor` | 0.7 | Multiplier applied to the Otsu mask threshold |
+| `--min-obj-size` | 500 | Minimum binary-mask object size in pixels |
+| `--tile-size` | 2048 | Tile size for large stitched images |
+| `--tile-overlap` | 128 | Tile overlap for large stitched images |
+| `--selected-dendrites` | auto | Override selected segment count; auto is 2 for small images and 10 for tiled images |
+| `--no-plot` | false | Skip diagnostic PNG generation for faster batch runs |
 
 ## Output Files
 
@@ -95,11 +102,22 @@ Batch mode also produces `batch_summary.json` with aggregated results.
 - **median_seg_density_per_100um**: Median density across all segments with spines
 - **top1_seg_density_per_100um**: Density of the single highest-density segment
   (closest to what manual counting on the clearest dendrite would yield)
+- **top3_mean_seg_density_per_100um**: Mean density of the three highest-density
+  active segments; more stable than a single Top-1 segment
+- **top5_mean_seg_density_per_100um**: More conservative high-density summary
+- **p95_seg_density_per_100um**: 95th percentile active-segment density
+- **manual_like_base_density_per_100um**: `0.9 × top1 + 0.1 × top5`, an
+  uncalibrated manual-like high-density estimate used by the calibrated skill
+- **selected_dendrite_pooled_density_per_100um**: Density pooled across the
+  automatically selected dendrite segments. By default, v2 selects 2 segments
+  for small images and 10 segments for tiled stitched images.
 
 ### Which metric to use?
 
 - **Group comparisons (e.g., shocked vs unshocked)**: Use `top1_seg_density_per_100um`
-  or `total_spines` (when FOV is consistent across images)
+  or `total_spines` (when FOV is consistent across images). Check
+  `top3_mean_seg_density_per_100um` and `p95_seg_density_per_100um` when you want
+  a less outlier-sensitive high-density metric.
 - **Literature comparison**: `overall_density_per_100um` is most comparable to
   published spine density values (typically 10-30/100μm for hippocampal neurons)
 - **QA/QC**: Check `density_per_100um` in `*_segments.csv` for outlier segments

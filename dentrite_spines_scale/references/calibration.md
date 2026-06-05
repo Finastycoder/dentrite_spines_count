@@ -1,37 +1,51 @@
 # Calibration Reference
 
+## Version 2 Default
+
+Version 2 reports `manual_like_density_per_100um` as the recommended calibrated
+selected-dendrite density estimate:
+
+```text
+manual_like_density = selected_dendrite_pooled_density * 1.13
+```
+
+The correction applies to density metrics only. It does not change detected
+spine coordinates or raw spine counts.
+
 ## Source Data
 
-The 1.25× correction factor was derived from 20 Golgi-stained confocal images
-of C57BL/6 mouse hippocampus (CA1, CA3, DG regions).
+The v2 default was selected from:
 
-## Method
+- The original 20 C57BL/6 hippocampal Golgi-stained 60x images covering CA1,
+  CA3, and DG.
+- Additional 60x validation images at 4.8272 px/um, including single-field CA1
+  images and stitched CA3/DG fields.
+- Manual reference counting with ImageJ line tracing and Cell Counter.
 
-1. **Manual counting**: ImageJ line tool to trace single clear dendrites,
-   Cell Counter plugin to mark spines, density = spines / length (per mm)
+The calibration target is broad agreement of batch-level mean density with
+manual counting. The default factor is an equal-batch compromise between the
+current old and new 60x validation batches, rather than a fit dominated by one
+batch. It is not intended to reproduce each individually selected manual
+dendrite segment.
 
-2. **Automated counting**: `spine_pipeline.py` with default parameters,
-   Top-1 segment density used for comparison
+## Historical v1 Calibration
 
-3. **Calibration**: `correction = mean(manual_density) / mean(auto_top1_density)`
+Version 1 used:
 
-## Results
+```text
+manual_density ~= auto_top1_density * 1.25
+```
 
-| Region | Manual (/100μm) | Auto Top-1 (/100μm) | Ratio | Corrected |
-|--------|-----------------|---------------------|-------|-----------|
-| CA1    | 48              | 41                  | 1.17  | 1.25      |
-| CA3    | 57              | 38                  | 1.50  | 1.25      |
-| DG     | 52              | 42                  | 1.24  | 1.25      |
-| **Mean** | **51**        | **41**              | **1.25** | —      |
-
-A single correction factor of 1.25 provides good agreement across all
-three hippocampal subregions.
+That factor was derived from the original 20-image dataset. It remains useful
+as historical context, but v2 defaults to the faster Gaussian background method,
+large-image tiling, and the selected-dendrite 1.13 formula above.
 
 ## Limitations
 
-- Calibrated on Golgi-stained tissue only; other staining methods may
-  need different correction factors
-- 60× objective at 4.8272 px/μm; other magnifications may differ
-- Expert manual counts show inter-rater variability of ±10-15%;
-  the correction factor falls within this range
-- For best results, validate with 5-10 manual counts on your own images
+- The calibration is specific to 60x Golgi-stained hippocampal images at
+  approximately 4.8272 px/um.
+- Manual density depends on which dendrite segments are selected. Version 2
+  intentionally targets overall/group mean agreement rather than exact per-
+  dendrite agreement.
+- Validate with representative manual counts when applying the skill to a new
+  imaging protocol or staining condition.
