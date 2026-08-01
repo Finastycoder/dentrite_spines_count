@@ -12,7 +12,7 @@ They are not autonomous biological measurement models. Both checkpoints are dist
 | --- | --- | --- |
 | `models/raw_spine_cnn.pt` | `c2462adc3825169aae83c128d1093d7f1ffce0760bf9f671d36c4169c9f50086` | High-recall raw spine-point proposal generator |
 | `models/shaft_aware_reviewed_spine_model.pt` | `2d6a5ab8b3fc283d1d8d78b42741f77c73e4f7a9b240a64ce5e4f951663a9f04` | Shaft-aware reviewed-point research/QC model |
-| `multiregion_roi_prior.json` | `713c365ea48cde41f3e92310f1630f56ee893b5dd0d8c52ce7c3bab21c729b49` | Low-confidence aggregate CA1/CA3/DG starting polygons |
+| `multiregion_roi_prior.json` | canonical JSON SHA256 `4ab9ea21e0ee67b751b62534549d5c0dc882e5265924473d3fc0aa3fe740bd3f` | Low-confidence aggregate CA1/CA3/DG starting polygons |
 
 The model files contain learned parameters, not raw microscopy images or review-state JSON. Aggregate ROI polygons are distributed without their source paths.
 
