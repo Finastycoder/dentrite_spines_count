@@ -1,268 +1,200 @@
-# Dendritic Spine Counting Skills
+# Dendrite Spines v3.1
 
-> Automated dendritic spine density analysis for Golgi-stained confocal microscopy neuron images.
+Human-reviewed Golgi dendritic-spine density workflow for 60x OIR/TIFF microscopy.
 
-[![Version](https://img.shields.io/badge/version-2.0.0-blue)]()
+Version 3.1 replaces the former `dentrite_spines` and `dentrite_spines_scale` skills with one two-module workflow:
 
-Two Claude Code / Agent skills for automated counting of dendritic spines and measurement of dendrite length, producing spine density values (spines per 100 μm of dendrite).
+1. Brain-region ROI review and image-guided dendrite selection.
+2. Blinded spine-point review, refined centerline length measurement, density calculation, QC, and Excel export.
 
----
+The repository keeps the historical misspelling `dentrite` in its URL and skill ID for backward compatibility. The scientific term and UI name are written as **dendrite**.
 
-## Skills Overview
+## Safety Status
 
-### `dentrite_spines` (v2.0.0)
+This is a research/QC workflow. The bundled checkpoints are proposal models with `production_ready=false`.
 
-Core automated pipeline. Produces **raw (uncalibrated)** spine density values.
+- Automatic spine deletion, addition, movement, unattended neuron acceptance, and model-only final export are disabled.
+- Final counts are derived only from completed human spine reviews.
+- Density is always `spine_count / length_um * 1000` with correction factor `1.0`.
+- Biological group, mouse, brain region, manual count, and manual density are forbidden detector inputs.
+- A new microscope, stain, acquisition mode, or brain region still requires review and independent validation.
 
-```bash
-npx skills add Finastycoder/dentrite_spines_count@dentrite_spines
+No original microscopy images, animal-level review records, manual workbooks, brain-atlas PDF, or private training cache are included. The distributed model weights and aggregate CA1/CA3/DG ROI prior are documented in [the model card](dentrite-spines-v3/references/model-card.md).
+
+## Supported Workflow
+
+### Module 1
+
+- Inventories 60x Cycle mosaics and single-field folders.
+- Prefers raw OIR and falls back to unmarked TIFF.
+- Proposes irregular CA1, CA3, DG, Ect, and PRh ROIs.
+- Requires interactive ROI confirmation or correction.
+- Preserves the established review UI: fit/1x/1.5x/2x/3x overview zoom, mouse-centered magnifier, left-draw/right-pan, autosave, history, and next-item navigation.
+- Lets the reviewer draw approximate freehand neuron guides, then snaps each guide to the local image ridge and requires retain/exclude review.
+- Detects repeated fields/focus panels and requires a unique-neuron sidecar before counting.
+
+### Module 2
+
+- Builds a blinded review batch from unique, reviewed dendrite centerlines.
+- Proposes spine points with the bundled raw checkpoint.
+- Supports point deletion, restoration, addition, movement, undo, notes, and routing an invalid centerline back to Module 1.
+- Measures the refined centerline in micrometers.
+- Exports only completed human-reviewed points.
+- Writes a standalone workbook plus an audit sheet without modifying a manual workbook.
+
+## Installation
+
+Requirements: Python 3.10 or newer, Java for BFIO/Bio-Formats, and enough memory for the source OIR mosaics.
+
+Install the skill from the tagged release with the Codex skill installer:
+
+```powershell
+python "$env:USERPROFILE\.codex\skills\.system\skill-installer\scripts\install-skill-from-github.py" `
+  --repo Finastycoder/dentrite_spines_count `
+  --path dentrite-spines-v3 `
+  --ref v3.1.0
 ```
 
-### `dentrite_spines_scale` (v2.0.0)
+Install Python dependencies:
 
-Same pipeline with a **v2 ×1.13 selected-dendrite density calibration** applied.
-Produces values comparable to manual expert counting (ImageJ line tool + Cell
-Counter). Calibrated on C57BL/6 mouse hippocampal Golgi-stained neurons and
-additional 60× stitched/single-field validation images.
-
-```bash
-npx skills add Finastycoder/dentrite_spines_count@dentrite_spines_scale
+```powershell
+python -m pip install -r "$env:USERPROFILE\.codex\skills\dentrite-spines-v3\scripts\requirements.txt"
 ```
 
-### Which one should I use?
+Verify the installation and bundled model hashes:
 
-| Use case | Skill |
-|----------|-------|
-| Relative comparison between experimental groups | `dentrite_spines` |
-| Absolute values to report alongside manual counts | `dentrite_spines_scale` |
-| Your images differ from calibration conditions | Run `dentrite_spines`, then use `dentrite_spines_scale --correction <value>` |
-
----
-
-## What This Does
-
-The pipeline mimics the **manual counting workflow** used in neuroscience research:
-
-1. **Background subtraction** — rolling ball filter removes large-scale intensity variations
-2. **Dendrite segmentation** — Otsu thresholding creates a binary mask of Golgi-stained structures
-3. **Skeletonization + graph tracing** — converts the dendrite mask into individual linear segments
-4. **Spine detection** — perpendicular intensity scanning along each segment with peak detection
-5. **Density calculation** — spine count ÷ segment length, reported per 100 μm
-
-### Key outputs per image
-
-| File | Contents |
-|------|----------|
-| `*_spines.csv` | Coordinates (y, x) and signal strength of each detected spine |
-| `*_segments.csv` | Each dendrite segment: length (μm), spine count, density (/100μm) |
-| `*_summary.json` | Per-image aggregate statistics |
-| `*_analysis.png` | Diagnostic visualization: spine positions + density histogram |
-
----
-
-## Important Limitations
-
-### What this skill CAN do
-
-- Count spines across the entire field of view
-- Measure total dendrite length via skeleton tracing
-- Report spine density per segment and overall
-- Produce consistent, reproducible results across images
-- Detect **relative differences** between experimental groups
-
-### What this skill CANNOT do
-
-- **Match manual single-dendrite counts exactly.** Manual counting selects only the clearest, most spine-dense dendrite; the automated method measures all visible dendrites. The automated method reaches ~80% of manual density on the best-matched segments (Top-1 segment density).
-- **Count spines in 3D.** Single confocal optical sections only capture spines in the focal plane. Z-stack maximum projections will show more spines.
-- **Distinguish dendrites from other Golgi-stained structures.** Cell bodies and glial cells are included in the mask, which inflates total dendrite length. This is why segment-level (rather than overall) density is recommended.
-
-### When manual counting is still better
-
-- You only need to count spines on a few specific dendrites
-- Your images have very low contrast or high background
-- You need the absolute highest accuracy for a small dataset
-
----
-
-## Calibration Details
-
-The v2 correction factor in `dentrite_spines_scale` was derived from:
-
-| Parameter | Value |
-|-----------|-------|
-| **Tissue** | C57BL/6 mouse hippocampus (CA1, CA3, DG) |
-| **Staining** | Golgi staining |
-| **Microscope** | Olympus FV1000 confocal, 60× objective |
-| **Pixel scale** | 4.8272 px/μm |
-| **Reference method** | ImageJ line tool + Cell Counter plugin |
-| **Calibration dataset** | 20 images, 30 manually counted dendrite segments |
-| **Agreement** | Selected dendrite pooled density × 1.13 ≈ manual expert batch mean density |
-
-### Adjusting for your images
-
-If your imaging conditions differ, recalibrate:
-
-1. Manually count spines on 5–10 representative dendrite segments
-2. Run `dentrite_spines` on the same images
-3. Compute: `correction = mean(manual_density) / mean(selected_dendrite_pooled_density)`
-4. Use `dentrite_spines_scale --correction <your_value>`
-
-The correction factor applies to density metrics only. It does not change the
-detected spine coordinates or the raw spine count.
-
----
-
-## Usage
-
-### Prerequisites
-
-```bash
-pip install numpy scipy scikit-image matplotlib pandas networkx openpyxl
-# For .oir (Olympus) files:
-pip install bfio
+```powershell
+$skill = "$env:USERPROFILE\.codex\skills\dentrite-spines-v3"
+python "$skill\scripts\dentrite_spines.py" doctor
 ```
 
-### Single image
+## Initialize A Dataset
 
-```bash
-python scripts/spine_pipeline.py \
-    --single /path/to/neuron.tif \
-    --px-per-um 4.8272 \
-    --output results/
+Use a dedicated project directory inside or next to the raw-data directory. The initializer copies the versioned runtime and writes `project_config.json`.
+
+```powershell
+$skill = "$env:USERPROFILE\.codex\skills\dentrite-spines-v3"
+python "$skill\scripts\dentrite_spines.py" init `
+  --dataset-root "D:\data\golgi-study" `
+  --project-root "D:\data\golgi-study\dendrite_spines_v3_1" `
+  --atlas "D:\references\mouse-brain-atlas.pdf"
 ```
 
-### Batch directory
+The atlas is optional. If TIFF metadata lacks trustworthy physical calibration, provide a measured explicit TIFF override/fallback:
 
-```bash
-python scripts/spine_pipeline.py \
-    --input /path/to/images/ \
-    --px-per-um 4.8272 \
-    --output results/
+```powershell
+python "$skill\scripts\dentrite_spines.py" init `
+  --dataset-root "D:\data\golgi-study" `
+  --project-root "D:\data\golgi-study\dendrite_spines_v3_1" `
+  --pixels-per-um 4.8272
 ```
 
-### Key parameters
+`4.8272` means **pixels per micrometer** (`0.20716 um/px`). It is not a universal 60x value. When supplied, it overrides TIFF placeholder metadata and fills missing calibration; valid OIR physical metadata remain authoritative.
 
-| Parameter | Default | Description |
-|-----------|---------|-------------|
-| `--px-per-um` | 4.8272 | **Critical.** Your microscope's pixel scale. 60× Olympus = 4.8272 |
-| `--prominence` | 0.02 | Spine detection sensitivity. Lower = more spines detected |
-| `--min-len-um` | 5.0 | Minimum dendrite segment to analyze (μm) |
-| `--max-len-um` | 100.0 | Maximum dendrite segment to analyze (μm) |
-| `--bg-radius` | 50 | Background subtraction radius (px) |
-| `--bg-method` | gaussian | Fast background subtraction; use `opening` to reproduce v1 |
-| `--otsu-factor` | 0.7 | Multiplier applied to the Otsu mask threshold |
-| `--min-obj-size` | 500 | Minimum binary-mask object size in pixels |
-| `--tile-size` | 2048 | Tile size for large stitched images |
-| `--tile-overlap` | 128 | Tile overlap for large stitched images |
-| `--no-plot` | false | Skip diagnostic PNG generation for faster runs |
-| `--selected-dendrites` | auto | Override selected segment count; auto is 2 for small images and 10 for tiled images |
-| `--correction` | 1.13 | *(scale version only)* Batch-balanced selected-dendrite density calibration factor |
+Repeated focus panels inside one folder are audited automatically. To join repeated fields stored under different folder names, add a family to `project_config.json` before running `deduplicate`:
 
-### Finding your pixel scale
-
-| Objective | Approximate px/μm |
-|-----------|-------------------|
-| 20× | 1.6 – 2.4 |
-| 40× | 3.2 – 4.8 |
-| 60× (Olympus) | **4.8272** |
-| 100× | 8.0 – 12.0 |
-
-Photograph a stage micrometer and measure pixels per 10 μm for exact values.
-
----
-
-## Understanding the Results
-
-### Density metrics explained
-
-| Metric | What it means | When to use |
-|--------|--------------|-------------|
-| `overall_density_per_100um` | Total spines ÷ total dendrite length × 100 | Literature comparison (typically 10–30/100μm for hippocampal neurons) |
-| `median_seg_density_per_100um` | Median density across all segments with spines | Robust to outlier segments |
-| `top1_seg_density_per_100um` | Density of the single highest-density segment | Closest to manual counting on the clearest dendrite, but sensitive to outliers |
-| `top3_mean_seg_density_per_100um` | Mean density of the three highest-density active segments | More stable manual-like candidate metric |
-| `top5_mean_seg_density_per_100um` | Mean density of the five highest-density active segments | More conservative high-density metric |
-| `p95_seg_density_per_100um` | 95th percentile active-segment density | Robust high-density summary |
-| `selected_dendrite_pooled_density_per_100um` | Density pooled across selected dendrite segments | Raw selected-dendrite estimate |
-| `manual_like_density_per_100um` | `selected_dendrite_pooled_density_per_100um × correction` | Recommended v2 calibrated output |
-
-### Interpreting the numbers
-
-- For **group comparisons** (e.g., Shocked vs Unshocked): use `total_spines` (when FOV is consistent), `top1_seg_density_per_100um`, or the more stable `top3_mean_seg_density_per_100um`/`p95_seg_density_per_100um`
-- For **literature comparison**: use `overall_density_per_100um`
-- For **QA/QC**: examine `density_per_100um` in `*_segments.csv` for outlier segments
-- **Typical hippocampal spine density** (Golgi, single confocal slice): 10–30/100μm for overall, 30–60/100μm for selected clear dendrites
-
----
-
-## Troubleshooting
-
-| Problem | Likely cause | Solution |
-|---------|-------------|----------|
-| Too few spines detected | `--prominence` too high | Lower to 0.01 or 0.005 |
-| Too many false positives | `--prominence` too low | Raise to 0.03–0.05 |
-| Mask covers too much area | Golgi stains non-dendrite structures | Increase `--bg-radius` to 80–120 |
-| `.oir` files won't load | bfio not installed | `pip install bfio` |
-| Memory error on large images | Image too large | Downsample or crop first |
-| Zero segments found | `--min-len-um` too restrictive | Lower to 3.0 |
-
----
-
-## Supported Formats
-
-- **TIFF** (.tif, .tiff) — natively supported via scikit-image
-- **Olympus OIR** (.oir) — supported via `bfio` (Bio-Formats Python wrapper)
-- **Grayscale or multichannel** — pipeline converts to single-channel
-
----
-
-## Repository Structure
-
-```
-├── dentrite_spines/              # Skill 1: raw (uncalibrated) pipeline
-│   ├── SKILL.md                  #   Skill definition (v2.0.0)
-│   ├── scripts/
-│   │   ├── spine_pipeline.py     #   Core analysis pipeline
-│   │   └── requirements.txt
-│   └── references/
-│       └── parameters.md         #   Parameter tuning guide
-│
-├── dentrite_spines_scale/        # Skill 2: calibrated pipeline
-│   ├── SKILL.md                  #   Skill definition (v2.0.0)
-│   ├── scripts/
-│   │   ├── spine_pipeline_scaled.py
-│   │   ├── spine_pipeline_core.py
-│   │   └── requirements.txt
-│   └── references/
-│       └── calibration.md        #   Calibration data & methodology
-│
-├── dentrite_spines.skill         # Distributable package (v2.0.0)
-├── dentrite_spines_scale.skill   # Distributable package (v2.0.0)
-├── spine_density_final.py        # Standalone development reference
-└── convert_oir_to_tiff.py        # OIR → TIFF conversion utility
+```json
+"duplicateFamilies": [
+  {
+    "id": "same-field-focus-series-1",
+    "region": "CA3",
+    "folders": ["sample-CA3-60x_Cycle", "sample-CA3-60x-2_Cycle"]
+  }
+]
 ```
 
----
+## Run The Workflow
+
+```powershell
+$project = "D:\data\golgi-study\dendrite_spines_v3_1"
+
+python "$skill\scripts\dentrite_spines.py" roi-prepare --project $project
+python "$skill\scripts\dentrite_spines.py" roi-serve --project $project -- --port 0
+
+python "$skill\scripts\dentrite_spines.py" neuron-prepare --project $project
+python "$skill\scripts\dentrite_spines.py" neuron-serve --project $project -- --port 0
+python "$skill\scripts\dentrite_spines.py" deduplicate --project $project
+
+python "$skill\scripts\dentrite_spines.py" spine-prepare --project $project
+python "$skill\scripts\dentrite_spines.py" spine-serve --project $project -- --port 0
+
+python "$skill\scripts\dentrite_spines.py" validate --project $project
+python "$skill\scripts\dentrite_spines.py" export-reviewed --project $project
+```
+
+`--port 0` selects a free localhost port and prints the URL. Review servers are local processes, so they must be restarted after reboot; saved ROI/neuron/spine states remain on disk.
+
+## Data Layout
+
+The default inventory expects sample folders whose names contain `60x` and at least one supported region token: `CA1`, `CA3`, `DG`, `Ect`, or `PRh`.
+
+```text
+golgi-study/
+  sample-60x-CA1/
+    field-1.oir
+  sample-60x-CA1_CA3_DG_Cycle/
+    mosaic.oir
+  sample-60x-PRh/
+    field-1.tif
+```
+
+When both OIR and TIFF exist in one folder, OIR is the raw analysis source and TIFF is treated as audit-only. TIFF-only folders are supported, but physical calibration must exist in metadata or be supplied explicitly.
+
+## Output Contract
+
+The standalone reviewed workbook uses manual-style measurement groups:
+
+- `A/J/...`: dendrite label
+- `B/K/...`: reviewed raw spine count
+- `H/Q/...`: refined dendrite length in micrometers
+- `I/R/...`: Excel formula `count / length * 1000`
+- Intermediate columns remain blank.
+
+All additional reviewed dendrites are retained in the workbook rather than capped at five or ten. See [v3 output contract](dentrite-spines-v3/references/v3-output-contract.md) for provenance and fail-closed checks.
+
+## Model Promotion
+
+The current reviewed checkpoint improved grouped historical point/count/density metrics, but it did not meet the prespecified precision and localization gates for autonomous edits. Promotion requires a frozen independent unknown-acquisition batch and every applicable rule in [`action_gate_spec.json`](dentrite-spines-v3/scripts/runtime/action_gate_spec.json).
+
+Passing aggregate F1 alone is insufficient. Deletion, addition, movement, neuron selection, and unattended export are authorized separately.
+
+## Repository Layout
+
+```text
+dentrite-spines-v3/
+  SKILL.md
+  VERSION
+  agents/openai.yaml
+  references/
+  scripts/
+    dentrite_spines.py
+    doctor.py
+    init_project.py
+    requirements.txt
+    runtime/
+      roi_review.html
+      neuron_review/
+      spine_review/
+      models/
+```
+
+## Development Verification
+
+```powershell
+python -m compileall dentrite-spines-v3
+python C:\Users\<user>\.codex\skills\.system\skill-creator\scripts\quick_validate.py dentrite-spines-v3
+python dentrite-spines-v3\scripts\doctor.py --json
+```
+
+Run the synthetic portability tests from the repository root after installing dependencies:
+
+```powershell
+python -m unittest discover -s tests -v
+```
 
 ## Version History
 
-| Version | Date | Changes |
-|---------|------|---------|
-| **2.0.0** | 2026-06-05 | Fast Gaussian background subtraction, duplicate-aware batch input, automatic tiled analysis for large stitched 60× images, selected-dendrite density output, and Top-3/Top-5/P95 support metrics. |
-| **1.0.0** | 2026-06-04 | Initial release. Graph-tracing pipeline with perpendicular intensity scan. Calibrated against manual ImageJ counts on C57BL/6 mouse hippocampus (CA1, CA3, DG). |
+- `3.1.0`: unified portable skill, two-stage interactive review, generic project initialization, OIR/TIFF and Cycle/single-field inventory, reviewed-only Excel export, model cards and action gates.
+- `2.0.0`: legacy split raw/scaled skills, retained only in Git history and old tags.
 
----
-
-## Citation
-
-If you use these skills in your research, please cite:
-
-```
-Finastycoder. (2026). dentrite_spines_count: Automated Dendritic Spine Counting
-for Golgi-Stained Confocal Microscopy (v2.0.0).
-https://github.com/Finastycoder/dentrite_spines_count
-```
-
-## License
-
-This project is provided for academic and research use.
+See [CHANGELOG.md](CHANGELOG.md) for details.

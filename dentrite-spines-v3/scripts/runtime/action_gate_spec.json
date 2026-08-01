@@ -1,0 +1,33 @@
+{
+  "schemaVersion": "v3.1-action-gates-1",
+  "policy": "Thresholds are frozen before each independent evaluation batch",
+  "matchTolerancePx": 5.0,
+  "noMoveTolerancePx": 2.0,
+  "deletion": {
+    "precisionMinimum": 0.98,
+    "familyBootstrapPrecisionLowerMinimum": 0.95,
+    "truePositiveMinimum": 50,
+    "familiesWithTruePositiveMinimum": 5
+  },
+  "addition": {
+    "precisionMinimum": 0.98,
+    "familyBootstrapPrecisionLowerMinimum": 0.95,
+    "recallMinimum": 0.2,
+    "truePositiveMinimum": 50,
+    "familiesWithTruePositiveMinimum": 5
+  },
+  "movement": {
+    "retainedRawCoverageLowerMinimum": 0.95,
+    "movedTargetCoverageLowerMinimum": 0.95,
+    "movedTargetMedianErrorUpperMaximumPx": 2.0,
+    "movedTargetMedianPairedImprovementLowerMinimumPx": 0.5,
+    "movedTargetP90ErrorUpperMaximumPx": 5.0,
+    "movedTargetWorseningUpperMaximum": 0.05,
+    "noMoveFalseActionUpperMaximum": 0.01,
+    "ttaOffsetSdMaximumPx": 1.0
+  },
+  "promotion": {
+    "independentUnknownAcquisitionBatchRequired": true,
+    "historicalProposalGeneratorMustBeOuterFoldIndependent": true
+  }
+}

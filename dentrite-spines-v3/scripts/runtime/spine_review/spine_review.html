@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>模块二树突棘盲法审核</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1015;
+      --panel: #151c23;
+      --panel-2: #1c252e;
+      --line: #3d4954;
+      --text: #f1f5f8;
+      --muted: #9ba9b5;
+      --cyan: #16d7e8;
+      --blue: #39a8ff;
+      --yellow: #ffd33d;
+      --orange: #ff8a22;
+      --magenta: #ff4fd8;
+      --red: #ff4d5e;
+      --green: #27d88a;
+    }
+    * { box-sizing: border-box; letter-spacing: 0; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--bg); color: var(--text); font: 15px/1.35 "Segoe UI", "Microsoft YaHei", sans-serif; }
+    button, select, textarea { font: inherit; color: inherit; }
+    button, select { min-height: 36px; border: 1px solid var(--line); border-radius: 4px; background: #202a34; }
+    button { padding: 6px 11px; cursor: pointer; }
+    button:hover { border-color: #7c8d9c; background: #2a3742; }
+    button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+    button.active { border-color: var(--cyan); background: #124853; }
+    button.primary { border-color: #20b9c8; background: #0d6069; }
+    button.accept { border-color: #22b97a; background: #12523b; }
+    button.warn { border-color: var(--orange); background: #553113; }
+    button.danger { border-color: var(--red); background: #551d27; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    #app { display: grid; grid-template-columns: 320px minmax(0, 1fr); height: 100%; }
+    aside { min-width: 0; min-height: 0; height: 100vh; overflow: hidden; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; border-right: 1px solid var(--line); background: #111820; }
+    .sidebar-head { padding: 14px 14px 10px; border-bottom: 1px solid var(--line); }
+    .sidebar-head h1 { margin: 0; font-size: 18px; }
+    #progressText { margin-top: 7px; color: var(--muted); font-size: 13px; }
+    .progress { height: 6px; margin-top: 8px; overflow: hidden; border: 1px solid #42505c; background: #080b0e; }
+    #progressBar { width: 0; height: 100%; background: var(--green); transition: width .15s ease; }
+    .filters { display: grid; grid-template-columns: 1fr; gap: 8px; padding: 10px; border-bottom: 1px solid var(--line); }
+    .filters select { width: 100%; padding: 5px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+    .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 5px; border: 2px solid currentColor; border-radius: 50%; vertical-align: -1px; }
+    .legend .low { color: var(--cyan); }
+    .legend .high { color: var(--yellow); }
+    .legend .added { color: var(--magenta); }
+    .legend .removed { color: var(--orange); }
+    #itemList { min-height: 0; overflow-y: auto; padding: 7px; scrollbar-gutter: stable; }
+    .item-row { width: 100%; display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 9px; min-height: 56px; margin-bottom: 5px; padding: 8px; text-align: left; border: 1px solid #33404a; border-radius: 3px; background: #19222b; }
+    .item-row:hover { background: #222e39; }
+    .item-row.current { border-color: var(--yellow); box-shadow: inset 0 0 0 1px var(--yellow); }
+    .status-mark { width: 8px; height: 34px; background: #697783; }
+    .status-mark.accepted { background: var(--green); }
+    .status-mark.edited { background: var(--blue); }
+    .status-mark.route_to_module1 { background: var(--red); }
+    .row-title { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .row-meta { margin-top: 2px; color: var(--muted); font-size: 12px; }
+    .risk-badge { min-width: 54px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 3px; color: var(--muted); font-size: 11px; text-align: center; }
+    .risk-badge.focused { border-color: #a88723; color: var(--yellow); }
+    .risk-badge.full { border-color: #b84552; color: #ffabb4; }
+    .risk-badge.quick { border-color: #238b64; color: #7ae3b6; }
+    .sidebar-foot { padding: 9px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+    main { min-width: 0; min-height: 0; height: 100vh; overflow: hidden; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+    .topbar { display: flex; align-items: center; gap: 7px; min-height: 52px; padding: 8px 10px; border-bottom: 1px solid var(--line); background: #10171e; overflow-x: auto; scrollbar-gutter: stable; }
+    .topbar .spacer { flex: 1; }
+    .topbar .action-separator { width: 1px; height: 28px; flex: 0 0 1px; margin: 0 3px; background: var(--line); }
+    .topbar .review-action { white-space: nowrap; }
+    #saveState { white-space: nowrap; color: var(--muted); font-size: 13px; }
+    .item-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+    #itemTitle { margin: 0; font-size: 18px; }
+    #metrics { margin-top: 3px; color: var(--muted); font-size: 13px; }
+    #riskSummary { color: var(--yellow); font-size: 13px; text-align: right; }
+    #viewport { position: relative; min-height: 0; overflow: auto; background: #dce1e5; cursor: crosshair; overscroll-behavior: contain; }
+    #viewport.panning { cursor: grabbing; }
+    #stage { position: relative; transform-origin: top left; margin: 16px; }
+    #image { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: auto; user-select: none; -webkit-user-drag: none; }
+    #overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; touch-action: none; }
+    .path-line { fill: none; stroke: var(--blue); stroke-width: 1.2; stroke-opacity: .72; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; pointer-events: none; }
+    .spine-point { fill: rgba(0,0,0,.001); stroke-width: 1.05; stroke-opacity: .75; vector-effect: non-scaling-stroke; pointer-events: all; cursor: pointer; }
+    .spine-point.low { stroke: var(--cyan); }
+    .spine-point.high { stroke: var(--yellow); }
+    .spine-point.stable-dim { stroke-opacity: .30; stroke-width: .85; }
+    .spine-point.uncertain { stroke: var(--yellow); stroke-opacity: 1; stroke-width: 1.55; }
+    .spine-point:hover { stroke-width: 1.45; stroke-opacity: 1; }
+    .spine-point.added { stroke: var(--magenta); stroke-width: 1.3; }
+    .spine-point.moved { stroke: var(--blue); stroke-width: 1.3; }
+    .spine-point.selected { stroke-width: 1.9; stroke-opacity: 1; }
+    .removed-mark { stroke: var(--orange); stroke-width: 1.25; stroke-opacity: .85; vector-effect: non-scaling-stroke; cursor: pointer; }
+    .addition-cue { fill: rgba(0,0,0,.001); stroke: var(--yellow); stroke-width: 1.2; stroke-dasharray: 2 1.5; vector-effect: non-scaling-stroke; cursor: pointer; }
+    .actionbar { display: grid; grid-template-columns: minmax(160px, 1fr); gap: 8px; align-items: center; padding: 7px 11px; border-top: 1px solid var(--line); background: var(--panel); }
+    #note { width: 100%; height: 38px; min-height: 38px; resize: vertical; padding: 7px; border: 1px solid var(--line); border-radius: 3px; background: #0d1319; }
+    #toast { position: fixed; top: 12px; right: 14px; z-index: 20; max-width: 520px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 4px; background: #10171e; box-shadow: 0 8px 26px rgba(0,0,0,.45); opacity: 0; pointer-events: none; transform: translateY(-8px); transition: .15s ease; }
+    #toast.show { opacity: 1; transform: translateY(0); }
+    #toast.error { border-color: var(--red); color: #ffd9dd; }
+    @media (max-width: 900px) {
+      #app { grid-template-columns: 255px minmax(0, 1fr); }
+      .topbar { min-height: 48px; }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <div class="sidebar-head">
+      <h1>模块二树突棘盲法审核</h1>
+      <div id="progressText">载入中</div>
+      <div class="progress"><div id="progressBar"></div></div>
+    </div>
+    <div class="filters">
+      <select id="statusFilter" aria-label="审核状态">
+        <option value="all">全部状态</option>
+        <option value="pending" selected>仅待审核</option>
+        <option value="accepted">整条接受</option>
+        <option value="edited">已修订</option>
+        <option value="route_to_module1">退回模块一</option>
+      </select>
+      <select id="reviewModeFilter" aria-label="复核强度">
+        <option value="all">全部复核强度</option>
+        <option value="focused">全图扫描 + 争议点优先</option>
+        <option value="full">完整逐点复核</option>
+        <option value="quick">快速整条确认</option>
+      </select>
+    </div>
+    <div class="legend">
+      <span class="low">AI 原始点</span><span class="high">优先争议点</span>
+      <span class="added">人工新增</span><span class="removed">已排除</span>
+    </div>
+    <div id="itemList"></div>
+    <div class="sidebar-foot" id="serverInfo">本地审核状态</div>
+  </aside>
+  <main>
+    <div class="topbar">
+      <button id="prevBtn" title="上一条">&#8592;</button>
+      <button id="nextBtn" title="下一条">&#8594;</button>
+      <button id="prevUncertainBtn" title="上一个争议点">&#9664; 争议</button>
+      <button id="nextUncertainBtn" title="下一个争议点">争议 &#9654;</button>
+      <button id="focusModeBtn" class="active" title="突出争议点但仍显示全部点">突出争议点</button>
+      <button data-zoom="fit" title="适合窗口">适合</button>
+      <button data-zoom="2" title="2倍原始像素">2x</button>
+      <button data-zoom="3" class="active" title="3倍原始像素">3x</button>
+      <button data-zoom="4" title="4倍原始像素">4x</button>
+      <button id="minusBtn" title="缩小">&#8722;</button>
+      <button id="plusBtn" title="放大">+</button>
+      <span class="action-separator"></span>
+      <button id="toggleBtn" class="active review-action" title="左键单击现有点以删除或恢复">点选</button>
+      <button id="addBtn" class="review-action" title="右键单击图像可直接加点；此按钮启用左键加点">加点</button>
+      <button id="moveBtn" class="review-action" title="左键按住现有点并拖动；此按钮取消长按等待">移动</button>
+      <button id="undoBtn" class="review-action" title="撤销最近一次编辑">撤销</button>
+      <button id="routeBtn" class="danger review-action">退回模块一</button>
+      <button id="acceptBtn" class="accept review-action">整条接受</button>
+      <button id="confirmBtn" class="primary review-action" title="回车">确认并下一条</button>
+      <span class="spacer"></span>
+      <span id="saveState">未保存</span>
+    </div>
+    <div class="item-head">
+      <div><h2 id="itemTitle">-</h2><div id="metrics">-</div></div>
+      <div id="riskSummary">-</div>
+    </div>
+    <div id="viewport">
+      <div id="stage">
+        <img id="image" alt="树突局部原图" draggable="false">
+        <svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg>
+      </div>
+    </div>
+    <div class="actionbar">
+      <textarea id="note" aria-label="审核备注" placeholder="备注"></textarea>
+    </div>
+  </main>
+</div>
+<div id="toast"></div>
+<script>
+(() => {
+  const MANIFEST_URL = 'spine_review_manifest.json';
+  const STATE_SCHEMA = 'v3-spine-review-state-1';
+  const $ = id => document.getElementById(id);
+  const els = {
+    list: $('itemList'), viewport: $('viewport'), stage: $('stage'), image: $('image'), overlay: $('overlay'),
+    title: $('itemTitle'), metrics: $('metrics'), risk: $('riskSummary'), progressText: $('progressText'),
+    progressBar: $('progressBar'), saveState: $('saveState'), toast: $('toast'), note: $('note')
+  };
+  let manifest = null;
+  let state = null;
+  let triage = null;
+  let triageById = new Map();
+  let filtered = [];
+  let currentIndex = 0;
+  let zoom = 3;
+  let mode = 'toggle';
+  let selectedPointId = null;
+  let saveTimer = null;
+  let actionHistory = [];
+  let drag = null;
+  let pan = null;
+  let rightGesture = null;
+  let suppressPointClickUntil = 0;
+  let emphasizeUncertain = true;
+  let uncertainIndex = -1;
+
+  const emptyReview = () => ({status:'pending', removedPointIds:[], movedPoints:{}, addedPoints:[], note:'', updatedAt:''});
+  const currentItem = () => filtered[currentIndex] || null;
+  const currentReview = () => currentItem() ? state.reviews[currentItem().blindId] : null;
+  const currentTriage = () => currentItem() ? triageById.get(currentItem().blindId) : null;
+  const clone = value => JSON.parse(JSON.stringify(value));
+  const now = () => new Date().toISOString();
+  const hasEdits = review => review.removedPointIds.length || Object.keys(review.movedPoints).length || review.addedPoints.length;
+
+  function showToast(message, error=false) {
+    els.toast.textContent = message;
+    els.toast.className = error ? 'show error' : 'show';
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(() => { els.toast.className = ''; }, 2600);
+  }
+
+  function reviewedCount(item, review) {
+    return item.rawSpineCount - review.removedPointIds.length + review.addedPoints.length;
+  }
+
+  function statusLabel(status) {
+    return ({pending:'待审核', accepted:'整条接受', edited:'已修订', route_to_module1:'退回模块一'})[status] || status;
+  }
+
+  function reviewModeLabel(value) {
+    return ({quick:'快速确认', focused:'全图扫描 + 争议点优先', full:'完整逐点复核'})[value] || value;
+  }
+
+  function pushHistory() {
+    const item = currentItem();
+    if (!item) return;
+    actionHistory.push({blindId:item.blindId, review:clone(currentReview())});
+    if (actionHistory.length > 80) actionHistory.shift();
+  }
+
+  function markEdited() {
+    const review = currentReview();
+    if (!review) return;
+    review.status = hasEdits(review) ? 'edited' : 'pending';
+    review.updatedAt = now();
+    scheduleSave();
+  }
+
+  function updateFilters(preserveId=true) {
+    const oldId = preserveId && currentItem() ? currentItem().blindId : null;
+    const statusValue = $('statusFilter').value;
+    const reviewModeValue = $('reviewModeFilter').value;
+    filtered = manifest.items.filter(item => {
+      const review = state.reviews[item.blindId];
+      const itemTriage = triageById.get(item.blindId);
+      const statusMatches = statusValue === 'all' || review.status === statusValue;
+      const modeMatches = reviewModeValue === 'all' || itemTriage.reviewMode === reviewModeValue;
+      return statusMatches && modeMatches;
+    });
+    const modeRank = {full:0, focused:1, quick:2};
+    filtered.sort((left, right) => {
+      const leftTriage = triageById.get(left.blindId);
+      const rightTriage = triageById.get(right.blindId);
+      return (modeRank[leftTriage.reviewMode] ?? 3) - (modeRank[rightTriage.reviewMode] ?? 3)
+        || rightTriage.uncertainPointIds.length - leftTriage.uncertainPointIds.length
+        || left.blindId.localeCompare(right.blindId);
+    });
+    const found = oldId ? filtered.findIndex(item => item.blindId === oldId) : -1;
+    currentIndex = found >= 0 ? found : Math.min(currentIndex, Math.max(0, filtered.length - 1));
+    renderList();
+    renderCurrent(true);
+  }
+
+  function renderList() {
+    els.list.replaceChildren();
+    const current = currentItem();
+    filtered.forEach((item, index) => {
+      const review = state.reviews[item.blindId];
+      const itemTriage = triageById.get(item.blindId);
+      const button = document.createElement('button');
+      button.className = 'item-row' + (current && current.blindId === item.blindId ? ' current' : '');
+      button.innerHTML = `<span class="status-mark ${review.status}"></span><span><span class="row-title">${item.blindId}</span><span class="row-meta">${statusLabel(review.status)} · ${reviewedCount(item, review)} 个 · ${item.lengthUm.toFixed(1)} μm</span></span><span class="risk-badge ${itemTriage.reviewMode}">${reviewModeLabel(itemTriage.reviewMode)}</span>`;
+      button.addEventListener('click', () => { currentIndex = index; uncertainIndex = -1; actionHistory = []; renderList(); renderCurrent(true); });
+      els.list.appendChild(button);
+    });
+  }
+
+  function pointPosition(point, review) {
+    return review.movedPoints[point.pointId] || [point.y, point.x];
+  }
+
+  function svgElement(tag, attrs={}) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.entries(attrs).forEach(([name, value]) => node.setAttribute(name, value));
+    return node;
+  }
+
+  function drawOverlay(item, review) {
+    const svg = els.overlay;
+    svg.replaceChildren();
+    svg.setAttribute('viewBox', `0 0 ${item.width} ${item.height}`);
+    const pathD = item.path.map((point, index) => `${index ? 'L' : 'M'} ${point[1]} ${point[0]}`).join(' ');
+    svg.appendChild(svgElement('path', {d:pathD, class:'path-line'}));
+    const itemTriage = currentTriage();
+    const uncertain = new Set(itemTriage ? itemTriage.uncertainPointIds : []);
+    item.rawSpines.forEach(point => {
+      const [y, x] = pointPosition(point, review);
+      const removed = review.removedPointIds.includes(point.pointId);
+      if (removed) {
+        const group = svgElement('g', {'data-id':point.pointId, role:'button', tabindex:'0'});
+        group.appendChild(svgElement('line', {x1:x-2.2,y1:y-2.2,x2:x+2.2,y2:y+2.2,class:'removed-mark'}));
+        group.appendChild(svgElement('line', {x1:x-2.2,y1:y+2.2,x2:x+2.2,y2:y-2.2,class:'removed-mark'}));
+        group.addEventListener('click', event => { event.stopPropagation(); togglePoint(point.pointId); });
+        svg.appendChild(group);
+      } else {
+        const classes = ['spine-point', 'low'];
+        if (uncertain.has(point.pointId)) classes.push('uncertain');
+        else if (emphasizeUncertain && itemTriage && itemTriage.reviewMode === 'focused') classes.push('stable-dim');
+        if (review.movedPoints[point.pointId]) classes.push('moved');
+        if (selectedPointId === point.pointId) classes.push('selected');
+        const circle = svgElement('circle', {cx:x,cy:y,r:1.9,class:classes.join(' '),'data-id':point.pointId,role:'button',tabindex:'0'});
+        circle.addEventListener('pointerdown', event => pointPointerDown(event, point.pointId, false));
+        circle.addEventListener('click', event => {
+          event.stopPropagation();
+          if (performance.now() < suppressPointClickUntil) return;
+          togglePoint(point.pointId);
+        });
+        circle.appendChild(svgElement('title'));
+        circle.firstChild.textContent = point.pointId;
+        svg.appendChild(circle);
+      }
+    });
+    review.addedPoints.forEach(point => {
+      const circle = svgElement('circle', {cx:point.x,cy:point.y,r:2.1,class:'spine-point added' + (selectedPointId === point.pointId ? ' selected' : ''),'data-id':point.pointId,role:'button',tabindex:'0'});
+      circle.addEventListener('pointerdown', event => pointPointerDown(event, point.pointId, true));
+      circle.addEventListener('click', event => {
+        event.stopPropagation();
+        if (performance.now() < suppressPointClickUntil) return;
+        removeAdded(point.pointId);
+      });
+      svg.appendChild(circle);
+    });
+    if (itemTriage) itemTriage.additionCues.forEach(cue => {
+      const circle = svgElement('circle', {cx:cue.x,cy:cue.y,r:2.25,class:'addition-cue','data-id':cue.cueId,role:'button',tabindex:'0'});
+      circle.appendChild(svgElement('title'));
+      circle.firstChild.textContent = '待核查候选，点击后作为人工新增点';
+      circle.addEventListener('click', event => { event.stopPropagation(); addPoint(cue.y, cue.x); });
+      svg.appendChild(circle);
+    });
+  }
+
+  function renderCurrent(center=false) {
+    const item = currentItem();
+    if (!item) {
+      els.title.textContent = '没有符合筛选条件的条目';
+      els.metrics.textContent = '-'; els.risk.textContent = '-'; els.overlay.replaceChildren(); els.image.removeAttribute('src');
+      return;
+    }
+    const review = currentReview();
+    const itemTriage = currentTriage();
+    els.title.textContent = item.blindId;
+    const count = reviewedCount(item, review);
+    const density = count / item.lengthUm * 1000;
+    els.metrics.textContent = `原始 ${item.rawSpineCount} · 审核 ${count} · 长度 ${item.lengthUm.toFixed(2)} μm · 密度 ${density.toFixed(1)}`;
+    const queueCount = itemTriage.uncertainPointIds.length;
+    const modeHint = itemTriage.reviewMode === 'full'
+      ? '完整逐点复核'
+      : itemTriage.reviewMode === 'focused'
+        ? `必须扫描全图；${queueCount} 个旧点优先检查`
+        : '整条快速确认';
+    els.risk.textContent = `${reviewModeLabel(itemTriage.reviewMode)} · ${modeHint}`;
+    els.note.value = review.note || '';
+    els.image.onload = () => { setZoom(zoom, center); drawOverlay(item, review); };
+    if (!els.image.src.endsWith('/' + item.asset.replaceAll('\\','/'))) els.image.src = item.asset;
+    else { setZoom(zoom, center); drawOverlay(item, review); }
+    $('prevBtn').disabled = currentIndex <= 0;
+    $('nextBtn').disabled = currentIndex >= filtered.length - 1;
+    updateProgress();
+  }
+
+  function updateProgress() {
+    const reviews = Object.values(state.reviews);
+    const completed = reviews.filter(review => review.status !== 'pending').length;
+    els.progressText.textContent = `${completed}/${reviews.length} 条已审核`;
+    els.progressBar.style.width = `${100 * completed / Math.max(reviews.length, 1)}%`;
+  }
+
+  function setZoom(value, center=false) {
+    const item = currentItem(); if (!item) return;
+    let next = value;
+    if (value === 'fit') {
+      const padding = 34;
+      next = Math.min((els.viewport.clientWidth-padding)/item.width, (els.viewport.clientHeight-padding)/item.height);
+      next = Math.max(0.2, Math.min(4, next));
+    }
+    zoom = Number(next);
+    els.stage.style.width = `${item.width * zoom}px`;
+    els.stage.style.height = `${item.height * zoom}px`;
+    document.querySelectorAll('[data-zoom]').forEach(button => button.classList.toggle('active', button.dataset.zoom === String(value) || Number(button.dataset.zoom) === zoom));
+    if (center) requestAnimationFrame(() => {
+      els.viewport.scrollLeft = Math.max(0, (els.stage.offsetWidth - els.viewport.clientWidth) / 2);
+      els.viewport.scrollTop = Math.max(0, (els.stage.offsetHeight - els.viewport.clientHeight) / 2);
+    });
+  }
+
+  function localPoint(event) {
+    const rect = els.overlay.getBoundingClientRect();
+    return [
+      Math.max(0, Math.min(currentItem().height - .001, (event.clientY - rect.top) * currentItem().height / rect.height)),
+      Math.max(0, Math.min(currentItem().width - .001, (event.clientX - rect.left) * currentItem().width / rect.width))
+    ];
+  }
+
+  function togglePoint(pointId) {
+    pushHistory();
+    const review = currentReview();
+    const index = review.removedPointIds.indexOf(pointId);
+    if (index >= 0) review.removedPointIds.splice(index,1); else { review.removedPointIds.push(pointId); delete review.movedPoints[pointId]; }
+    selectedPointId = pointId;
+    markEdited(); renderList(); renderCurrent(false);
+  }
+
+  function removeAdded(pointId) {
+    pushHistory();
+    const review = currentReview();
+    review.addedPoints = review.addedPoints.filter(point => point.pointId !== pointId);
+    selectedPointId = null; markEdited(); renderList(); renderCurrent(false);
+  }
+
+  function addPoint(y, x) {
+    pushHistory();
+    const review = currentReview();
+    const id = `manual-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,7)}`;
+    review.addedPoints.push({pointId:id,y:Number(y.toFixed(3)),x:Number(x.toFixed(3))});
+    selectedPointId = id; markEdited(); renderList(); renderCurrent(false);
+  }
+
+  function pointPointerDown(event, pointId, isAdded) {
+    if (event.button !== 0) return;
+    event.preventDefault(); event.stopPropagation();
+    selectedPointId = pointId;
+    drag = {
+      pointId,
+      isAdded,
+      startX:event.clientX,
+      startY:event.clientY,
+      startedAt:performance.now(),
+      moving:false,
+      historyPushed:false,
+    };
+    event.target.setPointerCapture(event.pointerId);
+  }
+
+  els.overlay.addEventListener('pointermove', event => {
+    if (!drag) return;
+    const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
+    const longPressDrag = performance.now() - drag.startedAt >= 180 && distance >= 3;
+    if (!drag.moving && mode !== 'move' && !longPressDrag) return;
+    if (!drag.historyPushed) { pushHistory(); drag.historyPushed = true; }
+    drag.moving = true;
+    const [y,x] = localPoint(event); const review = currentReview();
+    if (drag.isAdded) {
+      const point = review.addedPoints.find(value => value.pointId === drag.pointId);
+      if (point) { point.y = Number(y.toFixed(3)); point.x = Number(x.toFixed(3)); }
+    } else review.movedPoints[drag.pointId] = [Number(y.toFixed(3)), Number(x.toFixed(3))];
+    drawOverlay(currentItem(), review);
+  });
+  els.overlay.addEventListener('pointerup', () => {
+    if (!drag) return;
+    const moved = drag.moving;
+    drag = null;
+    if (moved) {
+      suppressPointClickUntil = performance.now() + 350;
+      markEdited(); renderList(); renderCurrent(false);
+    }
+  });
+  els.overlay.addEventListener('click', event => { if (mode === 'add' && event.target === els.overlay) { const [y,x] = localPoint(event); addPoint(y,x); } });
+
+  function setMode(value) {
+    mode = value;
+    ['toggle','add','move'].forEach(name => $(`${name}Btn`).classList.toggle('active', name === value));
+  }
+
+  function confirmCurrent(forceStatus=null) {
+    const review = currentReview(); if (!review) return;
+    if (forceStatus) review.status = forceStatus;
+    else review.status = hasEdits(review) ? 'edited' : 'accepted';
+    review.note = els.note.value.trim(); review.updatedAt = now();
+    scheduleSave(true);
+    renderList(); updateProgress();
+  }
+
+  function go(delta) {
+    currentIndex = Math.max(0, Math.min(filtered.length - 1, currentIndex + delta));
+    uncertainIndex = -1; actionHistory = []; selectedPointId = null; renderList(); renderCurrent(true);
+  }
+
+  function currentUncertainTargets() {
+    const item = currentItem(); const itemTriage = currentTriage(); const review = currentReview();
+    if (!item || !itemTriage || !review) return [];
+    const rawById = new Map(item.rawSpines.map(point => [point.pointId, point]));
+    const targets = itemTriage.uncertainPointIds.map(pointId => {
+      const point = rawById.get(pointId); if (!point) return null;
+      const [y,x] = pointPosition(point, review); return {id:pointId,y,x};
+    }).filter(Boolean);
+    itemTriage.additionCues.forEach(cue => targets.push({id:cue.cueId,y:cue.y,x:cue.x}));
+    return targets;
+  }
+
+  function focusUncertain(delta) {
+    const targets = currentUncertainTargets();
+    if (!targets.length) { showToast('当前神经元没有优先争议点，请完成全图扫描'); return; }
+    uncertainIndex = (uncertainIndex + delta + targets.length) % targets.length;
+    const target = targets[uncertainIndex]; selectedPointId = target.id;
+    if (zoom < 3) setZoom(3);
+    drawOverlay(currentItem(), currentReview());
+    requestAnimationFrame(() => {
+      els.viewport.scrollLeft = Math.max(0, target.x * zoom + 16 - els.viewport.clientWidth / 2);
+      els.viewport.scrollTop = Math.max(0, target.y * zoom + 16 - els.viewport.clientHeight / 2);
+    });
+    els.risk.textContent = `${reviewModeLabel(currentTriage().reviewMode)} · 争议点 ${uncertainIndex + 1}/${targets.length}`;
+  }
+
+  async function saveState() {
+    clearTimeout(saveTimer); saveTimer = null;
+    els.saveState.textContent = '保存中';
+    try {
+      const response = await fetch('/save-review', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(state)});
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+      els.saveState.textContent = `已保存 ${payload.savedAtLocalTime}`;
+    } catch (error) { els.saveState.textContent = '保存失败'; showToast(`保存失败：${error.message}`, true); }
+  }
+
+  function scheduleSave(immediate=false) {
+    els.saveState.textContent = '有未保存修改';
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveState, immediate ? 20 : 550);
+  }
+
+  $('prevBtn').addEventListener('click', () => go(-1));
+  $('nextBtn').addEventListener('click', () => go(1));
+  $('prevUncertainBtn').addEventListener('click', () => focusUncertain(-1));
+  $('nextUncertainBtn').addEventListener('click', () => focusUncertain(1));
+  $('focusModeBtn').addEventListener('click', () => {
+    emphasizeUncertain = !emphasizeUncertain;
+    $('focusModeBtn').classList.toggle('active', emphasizeUncertain);
+    $('focusModeBtn').textContent = emphasizeUncertain ? '突出争议点' : '等强度显示';
+    if (currentItem()) drawOverlay(currentItem(), currentReview());
+  });
+  $('minusBtn').addEventListener('click', () => setZoom(Math.max(.25, zoom-.5)));
+  $('plusBtn').addEventListener('click', () => setZoom(Math.min(6, zoom+.5)));
+  document.querySelectorAll('[data-zoom]').forEach(button => button.addEventListener('click', () => setZoom(button.dataset.zoom === 'fit' ? 'fit' : Number(button.dataset.zoom), true)));
+  $('toggleBtn').addEventListener('click', () => setMode('toggle'));
+  $('addBtn').addEventListener('click', () => setMode('add'));
+  $('moveBtn').addEventListener('click', () => setMode('move'));
+  $('undoBtn').addEventListener('click', () => {
+    const previous = actionHistory.pop(); if (!previous) return;
+    state.reviews[previous.blindId] = previous.review; selectedPointId=null; scheduleSave(); renderList(); renderCurrent(false);
+  });
+  $('acceptBtn').addEventListener('click', () => { pushHistory(); const review=currentReview(); review.removedPointIds=[]; review.movedPoints={}; review.addedPoints=[]; confirmCurrent('accepted'); renderCurrent(false); });
+  $('routeBtn').addEventListener('click', () => { pushHistory(); confirmCurrent('route_to_module1'); renderCurrent(false); });
+  $('confirmBtn').addEventListener('click', () => { confirmCurrent(); if (currentIndex < filtered.length-1) setTimeout(() => go(1), 80); else showToast('当前筛选中的条目已到末尾'); });
+  els.note.addEventListener('input', () => { const review=currentReview(); if (review) { review.note=els.note.value; review.updatedAt=now(); scheduleSave(); } });
+  $('statusFilter').addEventListener('change', () => updateFilters(false));
+  $('reviewModeFilter').addEventListener('change', () => updateFilters(false));
+
+  els.viewport.addEventListener('contextmenu', event => event.preventDefault());
+  els.viewport.addEventListener('pointerdown', event => {
+    if (event.button === 2) {
+      rightGesture = {x:event.clientX,y:event.clientY,left:els.viewport.scrollLeft,top:els.viewport.scrollTop,moved:false};
+      event.preventDefault();
+    } else if (event.button === 1 || (event.button === 0 && event.shiftKey)) {
+      pan = {x:event.clientX,y:event.clientY,left:els.viewport.scrollLeft,top:els.viewport.scrollTop};
+      els.viewport.classList.add('panning'); event.preventDefault();
+    }
+  });
+  window.addEventListener('pointermove', event => {
+    if (rightGesture) {
+      if (Math.hypot(event.clientX-rightGesture.x,event.clientY-rightGesture.y) >= 6) rightGesture.moved = true;
+      if (rightGesture.moved) {
+        els.viewport.scrollLeft=rightGesture.left-(event.clientX-rightGesture.x);
+        els.viewport.scrollTop=rightGesture.top-(event.clientY-rightGesture.y);
+        els.viewport.classList.add('panning');
+      }
+    }
+    if (pan) { els.viewport.scrollLeft=pan.left-(event.clientX-pan.x); els.viewport.scrollTop=pan.top-(event.clientY-pan.y); }
+  });
+  window.addEventListener('pointerup', event => {
+    if (event.button === 2 && rightGesture) {
+      const gesture = rightGesture;
+      rightGesture = null;
+      els.viewport.classList.remove('panning');
+      if (!gesture.moved && currentItem()) {
+        const rect = els.overlay.getBoundingClientRect();
+        if (event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom) {
+          const [y,x] = localPoint(event); addPoint(y,x);
+        }
+      }
+    }
+    pan=null; els.viewport.classList.remove('panning');
+  });
+  window.addEventListener('keydown', event => {
+    if (event.target === els.note) return;
+    if (event.key === 'Enter') { event.preventDefault(); $('confirmBtn').click(); }
+    else if (event.key === 'ArrowLeft') go(-1);
+    else if (event.key === 'ArrowRight') go(1);
+    else if (event.key.toLowerCase() === 'a') $('acceptBtn').click();
+    else if (event.key.toLowerCase() === 'e') $('confirmBtn').click();
+    else if (event.key.toLowerCase() === 'x') $('routeBtn').click();
+    else if (event.key === '[') focusUncertain(-1);
+    else if (event.key === ']') focusUncertain(1);
+    else if (event.key === '+' || event.key === '=') $('plusBtn').click();
+    else if (event.key === '-') $('minusBtn').click();
+    else if (event.ctrlKey && event.key.toLowerCase() === 'z') { event.preventDefault(); $('undoBtn').click(); }
+  });
+
+  async function init() {
+    try {
+      const [manifestResponse, stateResponse, serverResponse, triageResponse] = await Promise.all([fetch(MANIFEST_URL), fetch('/review-state'), fetch('/server-info'), fetch('/review-triage')]);
+      manifest = await manifestResponse.json();
+      const statePayload = await stateResponse.json();
+      const server = await serverResponse.json();
+      const triagePayload = await triageResponse.json();
+      if (!statePayload.ok || !server.ok || !triagePayload.ok) throw new Error(statePayload.error || triagePayload.error || '本地服务不可用');
+      state = statePayload.state;
+      triage = triagePayload.triage;
+      triageById = new Map(triage.items.map(item => [item.blindId, item]));
+      if (triageById.size !== manifest.items.length) throw new Error('复核分层未覆盖全部神经元');
+      manifest.items.forEach(item => { if (!state.reviews[item.blindId]) state.reviews[item.blindId] = emptyReview(); });
+      $('serverInfo').textContent = `本地服务 PID ${server.processId} · 模型仅限 QC`;
+      updateFilters(false);
+      setMode('toggle');
+    } catch (error) { showToast(`载入失败：${error.message}`, true); els.title.textContent = '审核网页未正确启动'; }
+  }
+  init();
+})();
+</script>
+</body>
+</html>

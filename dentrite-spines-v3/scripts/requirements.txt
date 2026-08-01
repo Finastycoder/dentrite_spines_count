@@ -1,0 +1,12 @@
+bfio>=2.3,<3
+imagecodecs>=2024.1
+jpype1>=1.5,<2
+networkx>=3.2,<4
+numpy>=1.26,<3
+opencv-python-headless>=4.9,<5
+openpyxl>=3.1,<4
+Pillow>=10,<13
+scipy>=1.11,<2
+scikit-image>=0.22,<1
+tifffile>=2024.1
+torch>=2.2,<3

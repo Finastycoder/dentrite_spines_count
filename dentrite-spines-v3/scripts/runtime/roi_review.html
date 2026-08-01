@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>V3 脑区 ROI 审核</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #101419;
+      --panel: #171d24;
+      --panel-2: #202832;
+      --line: #3b4654;
+      --text: #f1f5f9;
+      --muted: #a9b4c2;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --danger: #fb7185;
+      --ca1: #22d3ee;
+      --ca3: #f59e0b;
+      --dg: #4ade80;
+      --ect: #c084fc;
+      --prh: #f472b6;
+    }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--bg); color: var(--text); font: 15px/1.35 "Segoe UI", "Microsoft YaHei", sans-serif; }
+    button, select, input, textarea { font: inherit; color: inherit; }
+    button, select, input[type="text"], textarea {
+      background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px;
+    }
+    button { min-height: 34px; padding: 6px 11px; cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    button:disabled { opacity: .45; cursor: default; }
+    button.primary { background: #075985; border-color: #38bdf8; }
+    button.confirm { background: #065f46; border-color: #34d399; }
+    button.danger { border-color: #fb7185; }
+    .app { display: grid; grid-template-columns: 340px minmax(0, 1fr); height: 100%; }
+    .sidebar { display: grid; grid-template-rows: auto auto minmax(0, 1fr); height: 100vh; overflow: hidden; border-right: 1px solid var(--line); min-width: 0; background: var(--panel); }
+    .sidebarHeader { padding: 14px; border-bottom: 1px solid var(--line); }
+    .sidebarHeader h1 { margin: 0 0 5px; font-size: 19px; letter-spacing: 0; }
+    .summary { color: var(--muted); font-size: 14px; }
+    .progressTrack { height: 7px; margin-top: 9px; background: #0b0e12; border: 1px solid #34404d; }
+    .progressFill { height: 100%; width: 0; background: var(--ok); }
+    .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; padding: 10px; border-bottom: 1px solid var(--line); }
+    .filters select { width: 100%; min-height: 34px; padding: 4px 7px; }
+    .itemList { height: 100%; max-height: 100%; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; padding: 8px; min-height: 0; }
+    .item { width: 100%; text-align: left; padding: 9px; margin-bottom: 7px; background: #1d2630; border: 1px solid #44505e; border-radius: 4px; }
+    .item.active { outline: 2px solid var(--accent); border-color: transparent; }
+    .item.confirmed { border-left: 5px solid var(--ok); }
+    .item.excluded { border-left: 5px solid var(--danger); }
+    .item.pending { border-left: 5px solid var(--warn); }
+    .itemTitle { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+    .itemMeta { margin-top: 5px; color: var(--muted); font-size: 12px; }
+    .badge { display: inline-block; min-width: 42px; margin-right: 5px; padding: 2px 5px; border: 1px solid currentColor; border-radius: 3px; text-align: center; font-size: 12px; }
+    .main { min-width: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; min-height: 51px; padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
+    .separator { width: 1px; height: 28px; margin: 0 3px; background: var(--line); }
+    .regionButton.active { box-shadow: inset 0 0 0 2px currentColor; background: #111827; }
+    .regionButton[data-region="CA1"] { color: var(--ca1); }
+    .regionButton[data-region="CA3"] { color: var(--ca3); }
+    .regionButton[data-region="DG"] { color: var(--dg); }
+    .regionButton[data-region="Ect"] { color: var(--ect); }
+    .regionButton[data-region="PRh"] { color: var(--prh); }
+    .infoBand { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, .75fr); gap: 12px; padding: 9px 12px; border-bottom: 1px solid var(--line); background: #131920; }
+    .imageTitle { font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+    .metadata, .atlasNote { color: var(--muted); margin-top: 4px; }
+    .atlasNote strong { color: var(--text); }
+    .canvasShell { min-height: 0; position: relative; background: #e5e7eb; overflow: hidden; }
+    .canvasScroll { position: absolute; inset: 0; overflow: auto; }
+    .canvasStage { min-width: 100%; min-height: 100%; display: flex; align-items: flex-start; justify-content: flex-start; padding: 12px; }
+    canvas#mainCanvas { display: block; background: white; border: 1px solid #64748b; image-rendering: auto; cursor: crosshair; }
+    .magnifier { position: absolute; z-index: 10; right: 18px; top: 18px; width: 400px; height: 300px; border: 3px solid #0f172a; background: white; box-shadow: 0 8px 30px #0009; pointer-events: none; display: none; }
+    .magnifier canvas { width: 100%; height: 100%; display: block; }
+    .bottom { display: grid; grid-template-columns: auto minmax(200px, 1fr) auto; gap: 10px; align-items: center; padding: 9px 11px; border-top: 1px solid var(--line); background: var(--panel); }
+    .includeGroup { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+    .bottom textarea { min-height: 38px; max-height: 80px; resize: vertical; padding: 7px; }
+    .saveStatus { min-width: 180px; text-align: right; color: var(--muted); }
+    .saveStatus.error { color: var(--danger); font-weight: 700; }
+    .saveStatus.ok { color: var(--ok); }
+    @media (max-width: 1050px) {
+      .app { grid-template-columns: 290px minmax(0, 1fr); }
+      .infoBand { grid-template-columns: 1fr; }
+      .magnifier { width: 330px; height: 250px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="sidebarHeader">
+        <h1>V3 脑区 ROI 审核</h1>
+        <div id="summary" class="summary">正在载入...</div>
+        <div class="progressTrack"><div id="progressFill" class="progressFill"></div></div>
+      </div>
+      <div class="filters">
+        <select id="regionFilter" aria-label="脑区筛选"><option value="all">全部脑区</option></select>
+        <select id="statusFilter" aria-label="状态筛选">
+          <option value="all">全部状态</option>
+          <option value="pending">待审核</option>
+          <option value="confirmed">已纳入</option>
+          <option value="excluded">已排除</option>
+        </select>
+        <select id="qualityFilter" aria-label="清晰度筛选">
+          <option value="all">全部清晰度</option>
+          <option value="low">批内相对较低</option>
+          <option value="medium">批内中等</option>
+          <option value="high">批内相对较高</option>
+        </select>
+        <button id="nextPending">下一待审核</button>
+      </div>
+      <div id="itemList" class="itemList"></div>
+    </aside>
+
+    <main class="main">
+      <div class="toolbar">
+        <button id="previous" title="上一图">&#8592;</button>
+        <button id="next" title="下一图">&#8594;</button>
+        <span class="separator"></span>
+        <div id="regionButtons"></div>
+        <span class="separator"></span>
+        <button id="restoreProposal">恢复自动 ROI</button>
+        <button id="undo">撤销</button>
+        <button id="clearRoi" class="danger">清空当前 ROI</button>
+        <span class="separator"></span>
+        <button id="zoomFit">适应窗口</button>
+        <button data-zoom="1">1x</button>
+        <button data-zoom="1.5">1.5x</button>
+        <button data-zoom="2">2x</button>
+        <button data-zoom="3">3x</button>
+        <button id="magnifierToggle">放大镜</button>
+        <span class="separator"></span>
+        <button id="confirmNext" class="confirm">确认并下一图</button>
+      </div>
+
+      <section class="infoBand">
+        <div>
+          <div id="imageTitle" class="imageTitle"></div>
+          <div id="metadata" class="metadata"></div>
+        </div>
+        <div id="atlasNote" class="atlasNote"></div>
+      </section>
+
+      <section class="canvasShell">
+        <div id="canvasScroll" class="canvasScroll">
+            <div class="canvasStage"><canvas id="mainCanvas" title="左键沿完整脑区边界画闭合套索，回到起点附近松开；右键拖动平移"></canvas></div>
+        </div>
+        <div id="magnifier" class="magnifier"><canvas id="magnifierCanvas" width="800" height="600"></canvas></div>
+      </section>
+
+      <div class="bottom">
+        <div class="includeGroup">
+          <label><input id="included" type="checkbox" checked> 纳入该OIR</label>
+          <select id="exclusionReason" aria-label="排除原因" disabled>
+            <option value="">选择排除原因</option>
+            <option value="duplicate">重复采集</option>
+            <option value="low_focus">清晰度不足</option>
+            <option value="artifact">折叠/拼接/非组织伪影</option>
+            <option value="wrong_region">脑区不符</option>
+            <option value="other">其他</option>
+          </select>
+        </div>
+        <textarea id="reviewNote" placeholder="审核备注"></textarea>
+        <div id="saveStatus" class="saveStatus">未修改</div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const COLORS = {CA1:'#22d3ee', CA3:'#f59e0b', DG:'#4ade80', Ect:'#c084fc', PRh:'#f472b6'};
+    const DRAFT_PREFIX = 'v3-roi-draft:';
+    let manifest = null;
+    let items = [];
+    let states = {};
+    let pendingProposals = {};
+    let filtered = [];
+    let currentIndex = -1;
+    let current = null;
+    let activeRegion = null;
+    let rois = {};
+    let undoStack = [];
+    let image = new Image();
+    let zoom = 1;
+    let drawing = false;
+    let panning = false;
+    let panStart = null;
+    let drawPoints = [];
+    let dirty = false;
+    let magnifierEnabled = false;
+    let saving = false;
+
+    const canvas = document.getElementById('mainCanvas');
+    const ctx = canvas.getContext('2d');
+    const scroll = document.getElementById('canvasScroll');
+    const magnifier = document.getElementById('magnifier');
+    const magCanvas = document.getElementById('magnifierCanvas');
+    const magCtx = magCanvas.getContext('2d');
+
+    function statusOf(item) {
+      const state = states[item.id];
+      if (!state?.confirmed) return 'pending';
+      return state.included ? 'confirmed' : 'excluded';
+    }
+
+    function toDisplay(points, item) {
+      const sx = item.displayToOriginalScale.x;
+      const sy = item.displayToOriginalScale.y;
+      return (points || []).map(point => ({x: point.x / sx, y: point.y / sy}));
+    }
+
+    function toOriginal(points, item) {
+      const sx = item.displayToOriginalScale.x;
+      const sy = item.displayToOriginalScale.y;
+      const width = item.originalSize.width;
+      const height = item.originalSize.height;
+      return (points || []).map(point => ({
+        x: Math.max(0, Math.min(width - 1, Math.round(point.x * sx))),
+        y: Math.max(0, Math.min(height - 1, Math.round(point.y * sy)))
+      }));
+    }
+
+    function emptyRois() {
+      const result = {};
+      for (const region of manifest.regions) result[region] = [];
+      return result;
+    }
+
+    function proposalRois(item) {
+      const result = emptyRois();
+      const source = pendingProposals[item.id]?.candidateRois || item.candidateRois;
+      for (const region of manifest.regions) {
+        result[region] = toDisplay(source?.[region]?.originalPixelPoints || [], item);
+      }
+      return result;
+    }
+
+    function savedRois(item, state) {
+      const result = emptyRois();
+      for (const region of manifest.regions) {
+        result[region] = toDisplay(state.rois?.[region]?.originalPixelPoints || [], item);
+      }
+      return result;
+    }
+
+    function draftFor(item) {
+      try { return JSON.parse(localStorage.getItem(DRAFT_PREFIX + item.id) || 'null'); }
+      catch { return null; }
+    }
+
+    function saveDraft() {
+      if (!current) return;
+      const payload = {
+        rois,
+        included: document.getElementById('included').checked,
+        exclusionReason: document.getElementById('exclusionReason').value,
+        reviewNote: document.getElementById('reviewNote').value
+      };
+      localStorage.setItem(DRAFT_PREFIX + current.id, JSON.stringify(payload));
+    }
+
+    function markDirty(message='草稿已自动保存') {
+      dirty = true;
+      saveDraft();
+      setSaveStatus(message, '');
+    }
+
+    function setSaveStatus(text, kind='') {
+      const element = document.getElementById('saveStatus');
+      element.textContent = text;
+      element.className = 'saveStatus' + (kind ? ' ' + kind : '');
+    }
+
+    function setSaving(value) {
+      saving = value;
+      for (const id of ['previous','next','nextPending','restoreProposal','undo','clearRoi','confirmNext','included','exclusionReason','reviewNote']) {
+        document.getElementById(id).disabled = value || (id === 'exclusionReason' && document.getElementById('included').checked);
+      }
+      document.getElementById('confirmNext').textContent = value ? '正在保存...' : '确认并下一图';
+      renderRegionButtons();
+      renderList();
+    }
+
+    function rebuildFilters() {
+      const select = document.getElementById('regionFilter');
+      for (const region of manifest.regions) {
+        const option = document.createElement('option');
+        option.value = region; option.textContent = region; select.appendChild(option);
+      }
+    }
+
+    function applyFilters() {
+      const region = document.getElementById('regionFilter').value;
+      const status = document.getElementById('statusFilter').value;
+      const quality = document.getElementById('qualityFilter').value;
+      filtered = items.filter(item =>
+        (region === 'all' || item.expectedRegions.includes(region)) &&
+        (status === 'all' || statusOf(item) === status) &&
+        (quality === 'all' || item.qualityClass === quality)
+      );
+      renderList();
+    }
+
+    function renderSummary() {
+      const counts = {confirmed:0, excluded:0, pending:0};
+      for (const item of items) counts[statusOf(item)]++;
+      document.getElementById('summary').textContent = `${counts.confirmed + counts.excluded}/${items.length} 已审核 | ${counts.confirmed} 纳入 | ${counts.excluded} 排除`;
+      document.getElementById('progressFill').style.width = `${100 * (counts.confirmed + counts.excluded) / Math.max(items.length,1)}%`;
+    }
+
+    function renderList() {
+      const list = document.getElementById('itemList');
+      list.innerHTML = '';
+      for (const item of filtered) {
+        const button = document.createElement('button');
+        const status = statusOf(item);
+        button.className = `item ${status}` + (current?.id === item.id ? ' active' : '');
+        button.disabled = saving;
+        const duplicate = item.duplicateOf ? ' | 疑似重复' : '';
+        button.innerHTML = `<div class="itemTitle">${item.folderName}</div><div class="itemMeta"><span class="badge" style="color:${COLORS[item.expectedRegions[0]]}">${item.expectedRegions.join('/')}</span>${item.sourceName}</div><div class="itemMeta">相对清晰度 ${item.qualityClass}${duplicate} | ${status === 'pending' ? '待审核' : status === 'confirmed' ? '已纳入' : '已排除'}</div>`;
+        button.addEventListener('click', () => loadItem(items.indexOf(item)));
+        list.appendChild(button);
+      }
+      renderSummary();
+    }
+
+    function renderRegionButtons() {
+      const holder = document.getElementById('regionButtons');
+      holder.innerHTML = '';
+      for (const region of manifest.regions) {
+        const button = document.createElement('button');
+        button.className = 'regionButton' + (region === activeRegion ? ' active' : '');
+        button.dataset.region = region;
+        button.textContent = region;
+        button.disabled = saving || !current?.expectedRegions.includes(region);
+        button.addEventListener('click', () => { activeRegion = region; renderRegionButtons(); draw(); });
+        holder.appendChild(button);
+      }
+    }
+
+    function loadItem(index, force=false) {
+      if (saving && !force) return;
+      if (index < 0 || index >= items.length) return;
+      currentIndex = index; current = items[index]; activeRegion = current.expectedRegions[0];
+      const state = states[current.id];
+      const draft = draftFor(current);
+      if (draft) {
+        rois = draft.rois || proposalRois(current);
+        document.getElementById('included').checked = draft.included !== false;
+        document.getElementById('exclusionReason').value = draft.exclusionReason || '';
+        document.getElementById('reviewNote').value = draft.reviewNote || '';
+        dirty = true; setSaveStatus('已恢复本地草稿');
+      } else if (state) {
+        rois = savedRois(current, state);
+        document.getElementById('included').checked = state.included;
+        document.getElementById('exclusionReason').value = state.exclusionReason || '';
+        document.getElementById('reviewNote').value = state.reviewNote || '';
+        dirty = false; setSaveStatus(`已保存 ${state.savedAtLocalTime || ''}`, 'ok');
+      } else {
+        rois = proposalRois(current);
+        document.getElementById('included').checked = current.recommendedInclude !== false;
+        document.getElementById('exclusionReason').value = current.recommendedInclude === false ? 'duplicate' : '';
+        document.getElementById('reviewNote').value = '';
+        dirty = false;
+        setSaveStatus(pendingProposals[current.id] ? '学习后的组织边界提案，待确认' : '自动提案，待确认');
+      }
+      document.getElementById('exclusionReason').disabled = document.getElementById('included').checked;
+      undoStack = [];
+      const loadingItem = current;
+      const nextImage = new Image();
+      nextImage.onload = () => {
+        if (current?.id !== loadingItem.id) return;
+        image = nextImage;
+        canvas.width = loadingItem.displaySize.width; canvas.height = loadingItem.displaySize.height;
+        fitZoom(); draw();
+      };
+      nextImage.src = current.baseImage + '?v=' + encodeURIComponent(current.sourceSha256.slice(0,12));
+      document.getElementById('imageTitle').textContent = `${current.folderName} | ${current.sourceName}`;
+      const duplicateText = current.duplicateOf ? ` | 与 ${current.duplicateOf} 相关系数 ${current.duplicateCorrelation.toFixed(4)}` : '';
+      const umPerPx = Number(current.imageMetadata.physicalSizeXUm);
+      const pxPerUm = Number(current.imageMetadata.pixelsPerUmX || (umPerPx > 0 ? 1 / umPerPx : NaN));
+      const calibrationText = Number.isFinite(umPerPx) && Number.isFinite(pxPerUm)
+        ? `${umPerPx.toFixed(6)} μm/px = ${pxPerUm.toFixed(6)} px/μm`
+        : '像素尺度未知';
+      const learned = pendingProposals[current.id];
+      const proposalText = learned ? ` | 学习提案 ${learned.modelId || 'v2'} / ${learned.confidence || 'low'}` : '';
+      document.getElementById('metadata').textContent = `${current.originalSize.width} x ${current.originalSize.height} px | ${calibrationText} | 相对清晰度 ${current.qualityClass} | ROI置信度 ${current.roiConfidence.level}${proposalText}${duplicateText}`;
+      const priors = current.atlasPriors || {[current.expectedRegions[0]]: current.atlasPrior};
+      const priorText = current.expectedRegions.map(region => `${region}: ${priors[region].note} PDF ${priors[region].pages.join(', ')}`).join('；');
+      document.getElementById('atlasNote').innerHTML = `<strong>图谱与训练先验：</strong>${priorText}。当前为局部60x拼图，所有脑区边界必须人工确认。`;
+      renderRegionButtons(); applyFilters();
+    }
+
+    function fitZoom() {
+      if (!current) return;
+      const width = Math.max(200, scroll.clientWidth - 30);
+      const height = Math.max(200, scroll.clientHeight - 30);
+      setZoom(Math.min(width / current.displaySize.width, height / current.displaySize.height));
+    }
+
+    function setZoom(value, center=null) {
+      if (!current) return;
+      const old = zoom;
+      zoom = Math.max(.12, Math.min(4, value));
+      const beforeX = center ? (scroll.scrollLeft + center.x) / old : 0;
+      const beforeY = center ? (scroll.scrollTop + center.y) / old : 0;
+      canvas.style.width = `${Math.round(canvas.width * zoom)}px`;
+      canvas.style.height = `${Math.round(canvas.height * zoom)}px`;
+      if (center) {
+        scroll.scrollLeft = beforeX * zoom - center.x;
+        scroll.scrollTop = beforeY * zoom - center.y;
+      }
+    }
+
+    function canvasPoint(event) {
+      const rect = canvas.getBoundingClientRect();
+      return {x:(event.clientX - rect.left) * canvas.width / rect.width, y:(event.clientY - rect.top) * canvas.height / rect.height};
+    }
+
+    function drawPolygon(points, region, active) {
+      if (!points || points.length < 2) return;
+      ctx.save();
+      ctx.beginPath(); ctx.moveTo(points[0].x, points[0].y);
+      for (let i=1;i<points.length;i++) ctx.lineTo(points[i].x, points[i].y);
+      if (points.length >= 3) ctx.closePath();
+      ctx.fillStyle = COLORS[region] + (active ? '29' : '16');
+      ctx.strokeStyle = COLORS[region]; ctx.lineWidth = active ? 3/Math.max(zoom,.25) : 2/Math.max(zoom,.25);
+      ctx.fill(); ctx.stroke();
+      ctx.font = `${Math.max(14,18/Math.max(zoom,.5))}px Segoe UI`;
+      ctx.fillStyle = COLORS[region]; ctx.fillText(region, points[0].x + 6, points[0].y + 20);
+      ctx.restore();
+    }
+
+    function drawOpenLasso(points, region) {
+      if (!points || points.length < 1) return;
+      ctx.save();
+      ctx.beginPath(); ctx.moveTo(points[0].x, points[0].y);
+      for (let i=1;i<points.length;i++) ctx.lineTo(points[i].x, points[i].y);
+      ctx.strokeStyle = COLORS[region];
+      ctx.lineWidth = 3 / Math.max(zoom,.25);
+      ctx.setLineDash([10 / Math.max(zoom,.25), 6 / Math.max(zoom,.25)]);
+      ctx.stroke();
+      const radius = Math.max(5 / Math.max(zoom,.25), Math.min(canvas.width, canvas.height) * .006);
+      const last = points[points.length - 1];
+      const closeDistance = Math.hypot(last.x - points[0].x, last.y - points[0].y);
+      const closeThreshold = Math.max(28 / Math.max(zoom,.25), Math.min(canvas.width, canvas.height) * .012);
+      ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(points[0].x, points[0].y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = closeDistance <= closeThreshold ? '#34d399cc' : '#fbbf24cc';
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1 / Math.max(zoom,.25); ctx.stroke();
+      ctx.restore();
+    }
+
+    function draw() {
+      if (!image.complete || !canvas.width) return;
+      ctx.clearRect(0,0,canvas.width,canvas.height); ctx.drawImage(image,0,0,canvas.width,canvas.height);
+      if (document.getElementById('included').checked) {
+        for (const region of manifest.regions) drawPolygon(rois[region], region, region === activeRegion);
+        if (drawing && drawPoints.length > 1) drawOpenLasso(drawPoints, activeRegion);
+      }
+    }
+
+    function drawMagnifier(point) {
+      if (!magnifierEnabled || !image.complete) return;
+      const scale = 3;
+      const sourceWidth = magCanvas.width / scale;
+      const sourceHeight = magCanvas.height / scale;
+      const sx = Math.max(0, Math.min(canvas.width-sourceWidth, point.x-sourceWidth/2));
+      const sy = Math.max(0, Math.min(canvas.height-sourceHeight, point.y-sourceHeight/2));
+      magCtx.clearRect(0,0,magCanvas.width,magCanvas.height);
+      magCtx.imageSmoothingEnabled = true;
+      magCtx.drawImage(image,sx,sy,sourceWidth,sourceHeight,0,0,magCanvas.width,magCanvas.height);
+      magCtx.strokeStyle='#0ea5e9'; magCtx.lineWidth=2;
+      magCtx.beginPath(); magCtx.moveTo(magCanvas.width/2-15,magCanvas.height/2); magCtx.lineTo(magCanvas.width/2+15,magCanvas.height/2); magCtx.moveTo(magCanvas.width/2,magCanvas.height/2-15); magCtx.lineTo(magCanvas.width/2,magCanvas.height/2+15); magCtx.stroke();
+    }
+
+    function snapshotUndo() {
+      undoStack.push(JSON.stringify(rois));
+      if (undoStack.length > 30) undoStack.shift();
+    }
+
+    function restoreProposal() {
+      snapshotUndo(); rois = proposalRois(current);
+      markDirty(pendingProposals[current.id] ? '已恢复学习后的组织边界提案' : '已恢复自动ROI'); draw();
+    }
+
+    async function confirmAndNext() {
+      if (!current || saving) return;
+      const included = document.getElementById('included').checked;
+      const reason = document.getElementById('exclusionReason').value;
+      if (!included && !reason) { setSaveStatus('排除时必须选择原因', 'error'); return; }
+      if (included) {
+        const missing = current.expectedRegions.filter(region => !rois[region] || rois[region].length < 3);
+        if (missing.length) { setSaveStatus(`纳入图像缺少有效ROI：${missing.join(', ')}`, 'error'); return; }
+      }
+      const exported = {};
+      for (const region of manifest.regions) exported[region] = {originalPixelPoints: toOriginal(rois[region], current)};
+      const savingItem = current;
+      const savingIndex = currentIndex;
+      const payload = {
+        imageId: savingItem.id, included, confirmed:true, exclusionReason:reason,
+        reviewNote: document.getElementById('reviewNote').value,
+        proposalAcceptedWithoutEdit: !dirty, rois:exported
+      };
+      setSaveStatus('正在保存...');
+      setSaving(true);
+      try {
+        const response = await fetch('/api/save-roi',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.error || `HTTP ${response.status}`);
+        states[savingItem.id] = result.state;
+        localStorage.removeItem(DRAFT_PREFIX + savingItem.id);
+        if (current?.id === savingItem.id) dirty=false;
+        setSaving(false);
+        setSaveStatus('保存成功', 'ok'); renderList();
+        const nextIndex = items.findIndex((item,index) => index > savingIndex && statusOf(item) === 'pending');
+        if (nextIndex >= 0) loadItem(nextIndex); else {
+          const wrap = items.findIndex(item => statusOf(item) === 'pending');
+          if (wrap >= 0) loadItem(wrap);
+        }
+      } catch(error) {
+        setSaving(false);
+        setSaveStatus(`保存失败：${error.message}`, 'error');
+      }
+    }
+
+    canvas.addEventListener('contextmenu', event => event.preventDefault());
+    canvas.addEventListener('pointerdown', event => {
+      if (!current || saving) return;
+      if (event.button === 2) {
+        panning=true; panStart={x:event.clientX,y:event.clientY,left:scroll.scrollLeft,top:scroll.scrollTop}; canvas.setPointerCapture(event.pointerId); return;
+      }
+      if (event.button !== 0 || !document.getElementById('included').checked) return;
+      drawing=true; drawPoints=[canvasPoint(event)]; canvas.setPointerCapture(event.pointerId); draw();
+    });
+    canvas.addEventListener('pointermove', event => {
+      if (panning) { scroll.scrollLeft=panStart.left-(event.clientX-panStart.x); scroll.scrollTop=panStart.top-(event.clientY-panStart.y); return; }
+      const point=canvasPoint(event); drawMagnifier(point);
+      if (!drawing) return;
+      const last=drawPoints[drawPoints.length-1]; if (Math.hypot(point.x-last.x,point.y-last.y)>=3/Math.max(zoom,.25)) drawPoints.push(point);
+      draw();
+    });
+    canvas.addEventListener('pointerup', event => {
+      if (panning) { panning=false; try{canvas.releasePointerCapture(event.pointerId);}catch{} return; }
+      if (!drawing) return;
+      drawing=false;
+      if (drawPoints.length>=3) {
+        const first=drawPoints[0], last=drawPoints[drawPoints.length-1];
+        const closeThreshold=Math.max(28/Math.max(zoom,.25),Math.min(canvas.width,canvas.height)*.012);
+        const closeDistance=Math.hypot(last.x-first.x,last.y-first.y);
+        if (closeDistance<=closeThreshold) {
+          snapshotUndo();
+          drawPoints[drawPoints.length-1]={x:first.x,y:first.y};
+          rois[activeRegion]=drawPoints;
+          markDirty('闭合套索已记录；保存时将自动平滑边界');
+        } else {
+          setSaveStatus('套索未闭合：请沿完整脑区边界画一圈，并回到起点附近再松开', 'error');
+        }
+      }
+      drawPoints=[]; try{canvas.releasePointerCapture(event.pointerId);}catch{} draw();
+    });
+    canvas.addEventListener('wheel', event => {
+      if (!event.ctrlKey) return;
+      event.preventDefault(); const rect=scroll.getBoundingClientRect(); setZoom(zoom*(event.deltaY<0?1.15:1/1.15),{x:event.clientX-rect.left,y:event.clientY-rect.top});
+    },{passive:false});
+
+    document.getElementById('included').addEventListener('change', event => {
+      document.getElementById('exclusionReason').disabled=event.target.checked; markDirty(); draw();
+    });
+    document.getElementById('exclusionReason').addEventListener('change', () => markDirty());
+    document.getElementById('reviewNote').addEventListener('input', () => markDirty());
+    document.getElementById('restoreProposal').addEventListener('click', restoreProposal);
+    document.getElementById('clearRoi').addEventListener('click', () => { snapshotUndo(); rois[activeRegion]=[]; markDirty('当前ROI已清空'); draw(); });
+    document.getElementById('undo').addEventListener('click', () => { if (!undoStack.length) return; rois=JSON.parse(undoStack.pop()); markDirty('已撤销'); draw(); });
+    document.getElementById('zoomFit').addEventListener('click', fitZoom);
+    document.querySelectorAll('[data-zoom]').forEach(button => button.addEventListener('click', () => setZoom(Number(button.dataset.zoom))));
+    document.getElementById('magnifierToggle').addEventListener('click', event => { magnifierEnabled=!magnifierEnabled; magnifier.style.display=magnifierEnabled?'block':'none'; event.target.classList.toggle('primary',magnifierEnabled); });
+    document.getElementById('previous').addEventListener('click', () => loadItem(currentIndex-1));
+    document.getElementById('next').addEventListener('click', () => loadItem(currentIndex+1));
+    document.getElementById('confirmNext').addEventListener('click', confirmAndNext);
+    document.getElementById('nextPending').addEventListener('click', () => { const index=items.findIndex((item,i)=>i>currentIndex&&statusOf(item)==='pending'); const wrap=index>=0?index:items.findIndex(item=>statusOf(item)==='pending'); if(wrap>=0) loadItem(wrap); });
+    for (const id of ['regionFilter','statusFilter','qualityFilter']) document.getElementById(id).addEventListener('change',applyFilters);
+    window.addEventListener('resize', () => { if (current && zoom < 1) fitZoom(); });
+
+    async function init() {
+      try {
+        const [manifestResponse,stateResponse,proposalResponse]=await Promise.all([
+          fetch('/api/manifest',{cache:'no-store'}),
+          fetch('/api/state',{cache:'no-store'}),
+          fetch('/api/pending-proposals',{cache:'no-store'})
+        ]);
+        if (!manifestResponse.ok || !stateResponse.ok || !proposalResponse.ok) throw new Error('API加载失败');
+        manifest=await manifestResponse.json();
+        const statePayload=await stateResponse.json(); states=statePayload.states||{};
+        const proposalPayload=await proposalResponse.json(); pendingProposals=proposalPayload.proposals||{};
+        items=manifest.items;
+        rebuildFilters(); applyFilters(); if(items.length) loadItem(0);
+        window.__roiReviewDebug={get manifest(){return manifest;},get states(){return states;},get pendingProposals(){return pendingProposals;},get current(){return current;},get rois(){return rois;},statusOf};
+      } catch(error) { setSaveStatus(`初始化失败：${error.message}`,'error'); document.getElementById('summary').textContent='加载失败'; }
+    }
+    init();
+  </script>
+</body>
+</html>

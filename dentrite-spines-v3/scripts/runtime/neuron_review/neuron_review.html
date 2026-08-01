@@ -1,0 +1,1295 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>树突人工引导审核</title>
+  <style>
+    :root {
+      --bg: #111418;
+      --panel: #1d2228;
+      --panel2: #272d34;
+      --line: #424a54;
+      --text: #f2f5f7;
+      --muted: #aeb7c1;
+      --selected: #20bfd1;
+      --alternative: #d99d28;
+      --guide: #f05ab7;
+      --suggestion: #70e49d;
+      --warning: #d9574f;
+      --ok: #2b8d48;
+      --focus: #e4ad31;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Arial, "Microsoft YaHei", sans-serif;
+      letter-spacing: 0;
+    }
+    button, select { font: inherit; }
+    button, select {
+      min-height: 40px;
+      border: 1px solid var(--line);
+      background: var(--panel2);
+      color: var(--text);
+      padding: 0 10px;
+      font-size: 15px;
+    }
+    button { cursor: pointer; }
+    button:hover { background: #333b44; }
+    button:disabled { color: #747d87; cursor: not-allowed; }
+    .app {
+      display: grid;
+      grid-template-columns: 380px minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+      height: 100vh;
+    }
+    aside {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      height: 100%;
+      background: var(--panel);
+      border-right: 1px solid var(--line);
+    }
+    .sideTop { flex: 0 0 auto; padding: 12px; display: grid; gap: 9px; border-bottom: 1px solid var(--line); }
+    .title { font-size: 19px; font-weight: 700; }
+    .summary, .meta, .status { color: var(--muted); font-size: 14px; line-height: 1.4; }
+    .progress { height: 8px; background: #0b0d0f; border: 1px solid var(--line); }
+    .progress > div { height: 100%; width: 0; background: var(--ok); }
+    .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .filters select:first-child { grid-column: 1 / -1; }
+    .keyList {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-gutter: stable;
+      padding: 9px;
+      display: grid;
+      align-content: start;
+      gap: 7px;
+    }
+    .keyItem { width: 100%; height: auto; min-height: 66px; padding: 9px; text-align: left; line-height: 1.35; }
+    .keyItem.active { outline: 2px solid var(--focus); }
+    .keyItem.done { border-color: var(--ok); }
+    .keyItem .name { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+    main { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+    header { display: flex; align-items: center; gap: 7px; padding: 9px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+    header .spacer { flex: 1; }
+    .confirm { background: #195f2a; border-color: var(--ok); }
+    .confirmed { outline: 2px solid #72db89; }
+    .workspace { min-height: 0; overflow: auto; padding: 12px; }
+    .regionHead { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: start; margin-bottom: 10px; }
+    .regionTitle { font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+    .metrics, .legend, .imageTabs, .toolGroup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .metrics { margin-top: 7px; }
+    .metric { border: 1px solid var(--line); background: var(--panel); padding: 4px 7px; color: var(--muted); font-size: 14px; }
+    .legend { color: var(--muted); font-size: 14px; justify-content: flex-end; }
+    .swatch { display: inline-block; width: 15px; height: 3px; margin-right: 4px; vertical-align: 3px; }
+    .imageTabs { margin-bottom: 9px; }
+    .imageTabs button { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .imageTabs button.active, .modeButton.active, .zoomButton.active { border-color: var(--selected); background: #174b51; }
+    .imagePanel { border: 1px solid var(--line); background: var(--panel); }
+    .imageToolbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 8px;
+      background: rgba(29, 34, 40, 0.98);
+      border-bottom: 1px solid var(--line);
+    }
+    .toolGroup { padding-right: 8px; border-right: 1px solid var(--line); }
+    .toolGroup:last-child { border-right: 0; }
+    .modeButton { min-width: 78px; }
+    .iconButton { width: 42px; padding: 0; font-size: 21px; }
+    .refineButton { background: #314e70; border-color: #4b86bd; font-weight: 700; }
+    .canvasViewport {
+      position: relative;
+      height: max(520px, calc(100vh - 285px));
+      overflow: auto;
+      background: #e8ebed;
+      scrollbar-gutter: stable;
+      overscroll-behavior: contain;
+    }
+    .canvasStage { position: relative; width: max-content; height: max-content; min-width: 100%; min-height: 100%; }
+    .reviewCanvas { display: block; max-width: none; height: auto; touch-action: none; background: #fff; }
+    .sourceLabel { padding: 7px 9px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; border-top: 1px solid var(--line); }
+    .guideList { display: grid; gap: 5px; padding: 8px; border-top: 1px solid var(--line); }
+    .guideRow {
+      display: grid;
+      grid-template-columns: 70px minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 5px 7px;
+      background: var(--panel2);
+      border: 1px solid var(--line);
+      font-size: 14px;
+    }
+    .guideRow button { min-height: 34px; font-size: 14px; }
+    .empty { padding: 40px; color: var(--muted); text-align: center; border: 1px solid var(--line); }
+    .magnifier {
+      position: fixed;
+      z-index: 900;
+      right: 18px;
+      top: 76px;
+      display: none;
+      width: 300px;
+      border: 2px solid #15191d;
+      background: var(--panel);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+    .magnifier.visible { display: block; }
+    .magnifier canvas { display: block; width: 296px; height: 296px; background: #fff; }
+    .magnifierLabel { padding: 6px 8px; color: var(--muted); font-size: 13px; }
+    .reviewPopup {
+      position: fixed;
+      z-index: 1000;
+      display: none;
+      width: min(720px, calc(100vw - 24px));
+      max-height: calc(100vh - 24px);
+      padding: 10px;
+      border: 1px solid #6d7782;
+      background: rgba(24, 28, 33, 0.98);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.52);
+    }
+    .reviewPopup.visible { display: block; }
+    .popupHead { display: flex; align-items: center; gap: 9px; padding-bottom: 8px; }
+    .popupHead .spacer { flex: 1; }
+    .popupClose { width: 38px; padding: 0; font-size: 22px; }
+    .popupViewport { width: 100%; height: clamp(220px, 54vh, 520px); overflow: auto; background: #fff; scrollbar-gutter: stable; }
+    .popupViewport img { display: block; width: auto; max-width: none; height: auto; }
+    .popupZoom { display: flex; align-items: center; gap: 6px; padding: 8px 0; color: var(--muted); }
+    .popupZoom button.active { border-color: var(--selected); background: #174b51; }
+    .popupActions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .popupActions button { min-height: 46px; font-size: 16px; font-weight: 700; }
+    .keepAction { border-color: var(--selected); }
+    .excludeAction { border-color: var(--alternative); }
+    @media (max-width: 1100px) {
+      .app { grid-template-columns: 310px minmax(0, 1fr); }
+      .magnifier { width: 240px; }
+      .magnifier canvas { width: 236px; height: 236px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside>
+      <div class="sideTop">
+        <div class="title">树突人工引导审核</div>
+        <div id="summary" class="summary">正在加载...</div>
+        <div class="progress"><div id="progressBar"></div></div>
+        <div class="filters">
+          <select id="folderFilter"><option value="all">全部文件夹</option></select>
+          <select id="regionFilter">
+            <option value="all">全部脑区</option>
+          </select>
+          <select id="statusFilter">
+            <option value="unconfirmed">仅待确认</option>
+            <option value="all">全部状态</option>
+            <option value="confirmed">仅已确认</option>
+          </select>
+        </div>
+      </div>
+      <div id="keyList" class="keyList"></div>
+    </aside>
+    <main>
+      <header>
+        <button id="prev">上一脑区</button>
+        <button id="next">下一脑区</button>
+        <button id="reset">清空当前脑区标记</button>
+        <button id="confirm" class="confirm">确认当前脑区</button>
+        <div class="spacer"></div>
+        <span id="saveStatus" class="status"></span>
+        <button id="save">保存</button>
+      </header>
+      <div id="workspace" class="workspace"></div>
+    </main>
+  </div>
+  <div id="magnifier" class="magnifier">
+    <canvas width="296" height="296"></canvas>
+    <div class="magnifierLabel">局部放大 4×</div>
+  </div>
+  <div id="reviewPopup" class="reviewPopup"></div>
+
+  <script>
+    const STATE_SCHEMA = "v3-neuron-guided-review-state-3";
+    const SERVER_API_VERSION = "v3-neuron-review-server-20260717-unknown-1";
+    const AUTO_SUGGESTIONS_SCHEMA = "v3-neuron-auto-suggestions-1";
+    const GUIDED_ALGORITHM = "v3-guided-ridge-dp-2";
+    const SELECTED = "rgba(20,190,210,0.62)";
+    const ALTERNATIVE = "rgba(220,155,25,0.56)";
+    const GUIDE = "rgba(240,72,178,0.82)";
+    const AUTO_SUGGESTION = "rgba(78,218,137,0.82)";
+    const PATH_OFFSET = 5;
+
+    const summaryEl = document.getElementById("summary");
+    const progressBar = document.getElementById("progressBar");
+    const keyList = document.getElementById("keyList");
+    const workspace = document.getElementById("workspace");
+    const saveStatus = document.getElementById("saveStatus");
+    const folderFilter = document.getElementById("folderFilter");
+    const regionFilter = document.getElementById("regionFilter");
+    const statusFilter = document.getElementById("statusFilter");
+    const magnifier = document.getElementById("magnifier");
+    const magnifierCanvas = magnifier.querySelector("canvas");
+    const reviewPopup = document.getElementById("reviewPopup");
+
+    let manifest = null;
+    let autoSuggestionsEnabled = false;
+    let autoSuggestionsByKey = new Map();
+    let keys = [];
+    let visibleKeys = [];
+    let keyReviews = {};
+    let currentKeyId = null;
+    let activeOverviewByKey = {};
+    let activePanel = null;
+    let interactionMode = "draw";
+    let saveTimer = null;
+    let saveQueue = Promise.resolve();
+    let saveRevision = 0;
+    let confirmingKeyId = null;
+    let popupZoom = 3;
+    let popupPinned = false;
+
+    const currentKey = () => keys.find(item => item.keyId === currentKeyId) || null;
+
+    function newId() {
+      if (crypto.randomUUID) return crypto.randomUUID();
+      return `guide-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    }
+
+    function ensureReview(key) {
+      if (!keyReviews[key.keyId]) {
+        keyReviews[key.keyId] = {
+          confirmed: false,
+          guideStrokes: [],
+          refinedCandidates: [],
+          selectedCandidateIds: []
+        };
+      }
+      const review = keyReviews[key.keyId];
+      review.guideStrokes ||= [];
+      review.refinedCandidates ||= [];
+      review.selectedCandidateIds ||= [];
+      return review;
+    }
+
+    function suggestionsFor(key, {overviewIndex = null, pendingOnly = false} = {}) {
+      if (!autoSuggestionsEnabled || !key) return [];
+      const review = ensureReview(key);
+      const decisions = review.autoSuggestionDecisions || {};
+      return (autoSuggestionsByKey.get(key.keyId) || []).filter(item => {
+        if (overviewIndex !== null && item.overviewIndex !== overviewIndex) return false;
+        if (pendingOnly && decisions[item.suggestionId]) return false;
+        return true;
+      });
+    }
+
+    function pendingSuggestionCount(key) {
+      return suggestionsFor(key, {pendingOnly: true}).length;
+    }
+
+    function manualGuideCount(review) {
+      return review.guideStrokes.filter(item => !item.guideId.startsWith("auto-")).length;
+    }
+
+    function candidateMapFor(key) {
+      return new Map(ensureReview(key).refinedCandidates.map(item => [item.candidateId, item]));
+    }
+
+    function updateProgress() {
+      const confirmed = keys.filter(key => ensureReview(key).confirmed).length;
+      const guides = keys.reduce((sum, key) => sum + manualGuideCount(ensureReview(key)), 0);
+      const selected = keys.reduce((sum, key) => sum + ensureReview(key).selectedCandidateIds.length, 0);
+      progressBar.style.width = `${keys.length ? confirmed / keys.length * 100 : 0}%`;
+      summaryEl.textContent = `${confirmed}/${keys.length} 个脑区已确认 | ${guides} 条人工描线 | ${selected} 条保留`;
+    }
+
+    function refreshCurrentMetrics() {
+      const key = currentKey();
+      if (!key) return;
+      const review = ensureReview(key);
+      const refinedGuideIds = new Set(review.refinedCandidates.map(item => item.guideId));
+      const unresolved = review.guideStrokes.filter(item => !refinedGuideIds.has(item.guideId)).length;
+      const values = {
+        metricReviewStatus: review.confirmed ? "已确认" : "待确认",
+        metricGuideCount: `人工描线 ${manualGuideCount(review)}`,
+        metricUnresolvedCount: `待识别 ${unresolved}`,
+        metricSelectedCount: `保留 ${review.selectedCandidateIds.length}`,
+        metricAutoPendingCount: `自动待审 ${pendingSuggestionCount(key)}`
+      };
+      for (const [id, value] of Object.entries(values)) {
+        const element = document.getElementById(id);
+        if (element) element.textContent = value;
+      }
+      const confirmButton = document.getElementById("confirm");
+      confirmButton.classList.toggle("confirmed", review.confirmed);
+      confirmButton.textContent = review.confirmed ? "当前脑区已确认" : "确认当前脑区";
+    }
+
+    function rebuildVisible() {
+      visibleKeys = keys.filter(key => {
+        if (folderFilter.value !== "all" && key.folder !== folderFilter.value) return false;
+        if (regionFilter.value !== "all" && key.region !== regionFilter.value) return false;
+        const confirmed = ensureReview(key).confirmed;
+        if (statusFilter.value === "confirmed" && !confirmed) return false;
+        if (statusFilter.value === "unconfirmed" && confirmed) return false;
+        return true;
+      });
+      if (!visibleKeys.some(key => key.keyId === currentKeyId)) currentKeyId = visibleKeys[0]?.keyId || null;
+      renderKeys();
+      renderRegion();
+    }
+
+    function renderKeys() {
+      keyList.innerHTML = "";
+      for (const key of visibleKeys) {
+        const review = ensureReview(key);
+        const button = document.createElement("button");
+        button.className = "keyItem";
+        if (review.confirmed) button.classList.add("done");
+        if (key.keyId === currentKeyId) button.classList.add("active");
+        const autoMeta = autoSuggestionsEnabled && suggestionsFor(key).length
+          ? ` | 自动待审 ${pendingSuggestionCount(key)}`
+          : "";
+        button.innerHTML = `<div class="name">${key.folder}</div><div class="meta">${key.region} | 描线 ${manualGuideCount(review)} | 保留 ${review.selectedCandidateIds.length}${autoMeta} | ${review.confirmed ? "已确认" : "待确认"}</div>`;
+        button.onclick = () => {
+          currentKeyId = key.keyId;
+          closePopup();
+          renderKeys();
+          renderRegion();
+        };
+        keyList.appendChild(button);
+      }
+    }
+
+    function originalToDisplay(points, overview) {
+      const [y0, , x0] = overview.analysisBoundsOriginalPixels;
+      return points.map(([y, x]) => [(x - x0) * overview.scale, (y - y0) * overview.scale]);
+    }
+
+    function displayToOriginal(points, overview) {
+      const [y0, , x0] = overview.analysisBoundsOriginalPixels;
+      return points.map(([x, y]) => [y / overview.scale + y0, x / overview.scale + x0]);
+    }
+
+    function offsetPoints(points, offset) {
+      return points.map((point, index) => {
+        const before = points[Math.max(0, index - 1)];
+        const after = points[Math.min(points.length - 1, index + 1)];
+        const dx = after[0] - before[0];
+        const dy = after[1] - before[1];
+        const norm = Math.hypot(dx, dy) || 1;
+        return [point[0] - dy / norm * offset, point[1] + dx / norm * offset];
+      });
+    }
+
+    function strokePath(ctx, points, color, width = 2.2, dashed = false) {
+      if (!points?.length) return;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      if (dashed) ctx.setLineDash([8, 5]);
+      ctx.beginPath();
+      points.forEach((point, index) => index ? ctx.lineTo(point[0], point[1]) : ctx.moveTo(point[0], point[1]));
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawNumber(ctx, point, value, color) {
+      ctx.save();
+      ctx.fillStyle = "rgba(17,20,24,0.82)";
+      ctx.beginPath();
+      ctx.arc(point[0] + 10, point[1] - 10, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = color;
+      ctx.font = "bold 13px Arial";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(value), point[0] + 10, point[1] - 10);
+      ctx.restore();
+    }
+
+    function drawTag(ctx, point, value, color) {
+      ctx.save();
+      ctx.font = "bold 12px Arial";
+      const width = Math.max(26, ctx.measureText(value).width + 10);
+      ctx.fillStyle = "rgba(17,20,24,0.84)";
+      ctx.fillRect(point[0] + 7, point[1] - 22, width, 18);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(point[0] + 7, point[1] - 22, width, 18);
+      ctx.fillStyle = color;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(value, point[0] + 7 + width / 2, point[1] - 13);
+      ctx.restore();
+    }
+
+    function drawScene(panel) {
+      if (!panel?.image?.complete) return;
+      const {ctx, canvas, image, key, overview, overviewIndex} = panel;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      if (overview.roiDisplayPoints?.length > 2) {
+        strokePath(ctx, overview.roiDisplayPoints, "rgba(235,220,95,0.62)", 1.5, true);
+      }
+      suggestionsFor(key, {overviewIndex, pendingOnly: true}).forEach((suggestion, index) => {
+        const suggested = offsetPoints(
+          originalToDisplay(suggestion.pathOriginalPixels, overview),
+          PATH_OFFSET + 3
+        );
+        strokePath(ctx, suggested, AUTO_SUGGESTION, 2.1, true);
+        drawTag(
+          ctx,
+          suggested[Math.floor(suggested.length / 2)],
+          `A${index + 1}`,
+          "#91f0b4"
+        );
+      });
+      const review = ensureReview(key);
+      const candidates = new Map(review.refinedCandidates.map(item => [item.guideId, item]));
+      const selected = new Set(review.selectedCandidateIds);
+      const guides = review.guideStrokes.filter(item => item.overviewIndex === overviewIndex);
+      guides.forEach((guide, index) => {
+        const guidePoints = originalToDisplay(guide.pointsOriginalPixels, overview);
+        const candidate = candidates.get(guide.guideId);
+        if (!candidate) {
+          strokePath(ctx, guidePoints, GUIDE, 3.0, true);
+          drawNumber(ctx, guidePoints[Math.floor(guidePoints.length / 2)], index + 1, "#ff8ed2");
+          return;
+        }
+        strokePath(ctx, guidePoints, "rgba(240,72,178,0.24)", 1.4, true);
+        const refined = offsetPoints(originalToDisplay(candidate.pathOriginalPixels, overview), PATH_OFFSET);
+        const keep = selected.has(candidate.candidateId);
+        strokePath(ctx, refined, keep ? SELECTED : ALTERNATIVE, keep ? 2.5 : 2.1);
+        drawNumber(ctx, refined[Math.floor(refined.length / 2)], index + 1, keep ? "#76ecf3" : "#ffd37b");
+      });
+      if (panel.temporaryStroke?.length) strokePath(ctx, panel.temporaryStroke, GUIDE, 3.2);
+    }
+
+    function canvasPoint(event, canvas) {
+      const rect = canvas.getBoundingClientRect();
+      return [
+        (event.clientX - rect.left) * canvas.width / rect.width,
+        (event.clientY - rect.top) * canvas.height / rect.height
+      ];
+    }
+
+    function setPanelZoom(panel, value) {
+      panel.zoom = Math.max(0.1, Math.min(4, value));
+      panel.canvas.style.width = `${Math.round(panel.canvas.width * panel.zoom)}px`;
+      panel.canvas.style.height = `${Math.round(panel.canvas.height * panel.zoom)}px`;
+      panel.panel.querySelectorAll(".zoomButton").forEach(button => {
+        button.classList.toggle("active", button.dataset.zoom && Number(button.dataset.zoom) === panel.zoom);
+      });
+    }
+
+    function fitPanel(panel) {
+      const width = Math.max(200, panel.viewport.clientWidth - 18);
+      setPanelZoom(panel, Math.min(1, width / panel.canvas.width));
+    }
+
+    function showMagnifier(panel, point) {
+      if (!panel?.image?.complete) return;
+      magnifier.classList.add("visible");
+      const ctx = magnifierCanvas.getContext("2d");
+      const size = magnifierCanvas.width;
+      const sourceSize = size / 4;
+      const sx = Math.max(0, Math.min(panel.canvas.width - sourceSize, point[0] - sourceSize / 2));
+      const sy = Math.max(0, Math.min(panel.canvas.height - sourceSize, point[1] - sourceSize / 2));
+      ctx.clearRect(0, 0, size, size);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(panel.canvas, sx, sy, sourceSize, sourceSize, 0, 0, size, size);
+      ctx.strokeStyle = "rgba(225,45,45,0.9)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(size / 2 - 12, size / 2); ctx.lineTo(size / 2 + 12, size / 2);
+      ctx.moveTo(size / 2, size / 2 - 12); ctx.lineTo(size / 2, size / 2 + 12);
+      ctx.stroke();
+    }
+
+    function displayPathDistance(point, path) {
+      let best = Infinity;
+      for (let index = 1; index < path.length; index++) {
+        const a = path[index - 1], b = path[index];
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        const length2 = dx * dx + dy * dy;
+        const t = length2 ? Math.max(0, Math.min(1, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length2)) : 0;
+        best = Math.min(best, Math.hypot(point[0] - (a[0] + t * dx), point[1] - (a[1] + t * dy)));
+      }
+      return best;
+    }
+
+    function originalPathDistance(point, pathOriginalPixels, overview) {
+      return displayPathDistance(point, originalToDisplay(pathOriginalPixels, overview));
+    }
+
+    function candidateDistance(point, candidate, overview) {
+      return originalPathDistance(point, candidate.pathOriginalPixels, overview);
+    }
+
+    function nearestCandidate(panel, point) {
+      const review = ensureReview(panel.key);
+      let closest = null, best = Infinity;
+      for (const candidate of review.refinedCandidates.filter(item => item.overviewIndex === panel.overviewIndex)) {
+        const distance = candidateDistance(point, candidate, panel.overview);
+        if (distance < best) { closest = candidate; best = distance; }
+      }
+      return best <= 22 / Math.max(panel.zoom, 0.1) ? closest : null;
+    }
+
+    function nearestAutoSuggestion(panel, point) {
+      let closest = null, best = Infinity;
+      for (const suggestion of suggestionsFor(panel.key, {
+        overviewIndex: panel.overviewIndex,
+        pendingOnly: true
+      })) {
+        const displayedPath = offsetPoints(
+          originalToDisplay(suggestion.pathOriginalPixels, panel.overview),
+          PATH_OFFSET + 3
+        );
+        const distance = displayPathDistance(point, displayedPath);
+        if (distance < best) { closest = suggestion; best = distance; }
+      }
+      return best <= 24 / Math.max(panel.zoom, 0.1) ? closest : null;
+    }
+
+    function attachCanvasInteractions(panel) {
+      const canvas = panel.canvas;
+      let drawing = false;
+      let panning = false;
+      let panStart = null;
+      canvas.addEventListener("pointerdown", event => {
+        const point = canvasPoint(event, canvas);
+        if (event.button === 2 || event.button === 1) {
+          panning = true;
+          panStart = [event.clientX, event.clientY, panel.viewport.scrollLeft, panel.viewport.scrollTop];
+          canvas.style.cursor = "grabbing";
+          canvas.setPointerCapture(event.pointerId);
+          return;
+        }
+        if (event.button !== 0) return;
+        const suggestionHit = nearestAutoSuggestion(panel, point);
+        if (suggestionHit) {
+          popupPinned = true;
+          openAutoSuggestionPopup(suggestionHit, panel.key, event);
+          return;
+        }
+        const hit = nearestCandidate(panel, point);
+        if (hit) {
+          popupPinned = true;
+          openPopup(hit, panel.key, event);
+          return;
+        }
+        drawing = true;
+        panel.temporaryStroke = [point];
+        canvas.setPointerCapture(event.pointerId);
+        drawScene(panel);
+      });
+      canvas.addEventListener("pointermove", event => {
+        const point = canvasPoint(event, canvas);
+        showMagnifier(panel, point);
+        if (panning) {
+          panel.viewport.scrollLeft = panStart[2] - (event.clientX - panStart[0]);
+          panel.viewport.scrollTop = panStart[3] - (event.clientY - panStart[1]);
+          return;
+        }
+        if (!drawing) return;
+        const last = panel.temporaryStroke[panel.temporaryStroke.length - 1];
+        if (Math.hypot(point[0] - last[0], point[1] - last[1]) >= 1.5 / Math.max(panel.zoom, 0.2)) {
+          panel.temporaryStroke.push(point);
+          drawScene(panel);
+        }
+      });
+      canvas.addEventListener("pointerup", event => {
+        if (panning) {
+          panning = false;
+          canvas.style.cursor = "crosshair";
+          canvas.releasePointerCapture(event.pointerId);
+          return;
+        }
+        if (!drawing) return;
+        drawing = false;
+        canvas.releasePointerCapture(event.pointerId);
+        const points = panel.temporaryStroke || [];
+        panel.temporaryStroke = [];
+        if (points.length >= 2) addGuide(panel, points);
+        drawScene(panel);
+      });
+      canvas.addEventListener("pointercancel", () => {
+        drawing = false; panning = false; panel.temporaryStroke = []; drawScene(panel);
+      });
+      canvas.addEventListener("contextmenu", event => event.preventDefault());
+      canvas.addEventListener("mouseleave", () => magnifier.classList.remove("visible"));
+      canvas.addEventListener("wheel", event => {
+        if (!event.ctrlKey) return;
+        event.preventDefault();
+        setPanelZoom(panel, panel.zoom * (event.deltaY < 0 ? 1.15 : 0.87));
+      }, {passive: false});
+    }
+
+    function addGuide(panel, displayPoints) {
+      const review = ensureReview(panel.key);
+      const original = displayToOriginal(displayPoints, panel.overview);
+      review.guideStrokes.push({
+        guideId: newId(),
+        overviewIndex: panel.overviewIndex,
+        sourceFile: panel.overview.sourceFile,
+        pointsOriginalPixels: original
+      });
+      review.confirmed = false;
+      updateProgress(); refreshCurrentMetrics();
+      renderKeys();
+      renderGuideList(panel);
+      scheduleSave();
+    }
+
+    function clearAcceptedAutoDecision(review, guideId) {
+      if (!guideId.startsWith("auto-") || !review.autoSuggestionDecisions) return;
+      const suggestionId = guideId.slice(5);
+      if (review.autoSuggestionDecisions[suggestionId] === "accepted") {
+        delete review.autoSuggestionDecisions[suggestionId];
+      }
+    }
+
+    function deleteGuide(panel, guideId) {
+      const review = ensureReview(panel.key);
+      const removedCandidates = new Set(review.refinedCandidates.filter(item => item.guideId === guideId).map(item => item.candidateId));
+      review.guideStrokes = review.guideStrokes.filter(item => item.guideId !== guideId);
+      review.refinedCandidates = review.refinedCandidates.filter(item => item.guideId !== guideId);
+      review.selectedCandidateIds = review.selectedCandidateIds.filter(id => !removedCandidates.has(id));
+      clearAcceptedAutoDecision(review, guideId);
+      review.confirmed = false;
+      closePopup();
+      updateProgress(); refreshCurrentMetrics();
+      renderKeys();
+      renderGuideList(panel);
+      drawScene(panel);
+      scheduleSave();
+    }
+
+    function undoGuide(panel) {
+      const review = ensureReview(panel.key);
+      const guides = review.guideStrokes.filter(item => item.overviewIndex === panel.overviewIndex);
+      if (guides.length) deleteGuide(panel, guides[guides.length - 1].guideId);
+    }
+
+    function clearOverview(panel) {
+      if (!confirm("清空当前脑片的全部人工描线和精修结果？")) return;
+      const review = ensureReview(panel.key);
+      const guideIds = new Set(review.guideStrokes.filter(item => item.overviewIndex === panel.overviewIndex).map(item => item.guideId));
+      const candidateIds = new Set(review.refinedCandidates.filter(item => guideIds.has(item.guideId)).map(item => item.candidateId));
+      guideIds.forEach(guideId => clearAcceptedAutoDecision(review, guideId));
+      review.guideStrokes = review.guideStrokes.filter(item => !guideIds.has(item.guideId));
+      review.refinedCandidates = review.refinedCandidates.filter(item => !guideIds.has(item.guideId));
+      review.selectedCandidateIds = review.selectedCandidateIds.filter(id => !candidateIds.has(id));
+      review.confirmed = false;
+      closePopup();
+      updateProgress(); refreshCurrentMetrics(); renderKeys(); renderGuideList(panel); drawScene(panel); scheduleSave();
+    }
+
+    async function refineOverview(panel) {
+      const review = ensureReview(panel.key);
+      const guides = review.guideStrokes.filter(item => item.overviewIndex === panel.overviewIndex);
+      if (!guides.length) {
+        saveStatus.textContent = "请先用自由画笔沿神经元描线";
+        return;
+      }
+      saveStatus.textContent = `正在识别 ${guides.length} 条人工描线...`;
+      panel.panel.querySelector(".refineButton").disabled = true;
+      try {
+        const response = await fetch("/refine-guides", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            schemaVersion: STATE_SCHEMA,
+            baseManifestSha256: manifest.guidedBaseManifestSha256,
+            keyId: panel.key.keyId,
+            guideStrokes: guides
+          })
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.error || "识别失败");
+        if (result.apiVersion !== SERVER_API_VERSION) {
+          throw new Error("本地审核服务版本过旧，请重启审核服务后再识别");
+        }
+        const guideIds = new Set(guides.map(item => item.guideId));
+        const oldCandidateIds = new Set(review.refinedCandidates.filter(item => guideIds.has(item.guideId)).map(item => item.candidateId));
+        review.refinedCandidates = [
+          ...review.refinedCandidates.filter(item => !guideIds.has(item.guideId)),
+          ...result.candidates
+        ];
+        review.selectedCandidateIds = review.selectedCandidateIds.filter(id => !oldCandidateIds.has(id));
+        for (const candidate of result.candidates) review.selectedCandidateIds.push(candidate.candidateId);
+        review.confirmed = false;
+        updateProgress(); refreshCurrentMetrics(); renderKeys(); renderGuideList(panel); drawScene(panel);
+        await saveState();
+        saveStatus.textContent = `已识别 ${result.candidates.length} 条，请逐条复核`;
+      } catch (error) {
+        saveStatus.textContent = error.message;
+      } finally {
+        panel.panel.querySelector(".refineButton").disabled = false;
+      }
+    }
+
+    function renderGuideList(panel) {
+      const list = panel.panel.querySelector(".guideList");
+      const review = ensureReview(panel.key);
+      const selected = new Set(review.selectedCandidateIds);
+      const candidateByGuide = new Map(review.refinedCandidates.map(item => [item.guideId, item]));
+      const guides = review.guideStrokes.filter(item => item.overviewIndex === panel.overviewIndex);
+      if (!guides.length) {
+        list.innerHTML = '<div class="meta">当前脑片尚未描线。放大后选择“绘制”，沿目标树突轴干拖动鼠标。</div>';
+        return;
+      }
+      list.innerHTML = "";
+      guides.forEach((guide, index) => {
+        const candidate = candidateByGuide.get(guide.guideId);
+        const row = document.createElement("div");
+        row.className = "guideRow";
+        const state = !candidate ? "待识别" : (selected.has(candidate.candidateId) ? "已保留（蓝）" : "已排除（橙）");
+        const sourceLabel = guide.guideId.startsWith("auto-") ? "自动建议" : "描线";
+        row.innerHTML = `<strong>${sourceLabel} ${index + 1}</strong><span>${state}${candidate ? ` | ${candidate.provisionalLengthUm.toFixed(1)} µm` : ""}</span><button class="inspect" ${candidate ? "" : "disabled"}>复核</button><button class="delete">删除</button>`;
+        row.querySelector(".inspect").onclick = event => openPopup(candidate, panel.key, event);
+        row.querySelector(".delete").onclick = () => deleteGuide(panel, guide.guideId);
+        list.appendChild(row);
+      });
+    }
+
+    function makePanel(key, overview, overviewIndex) {
+      const panelEl = document.createElement("div");
+      panelEl.className = "imagePanel";
+      panelEl.innerHTML = `
+        <div class="imageToolbar">
+          <div class="toolGroup">
+            <button class="modeButton drawMode" disabled>左键绘制</button>
+            <button class="modeButton panMode" disabled>右键平移</button>
+          </div>
+          <div class="toolGroup">
+            <button class="iconButton zoomOut" title="缩小">−</button>
+            <button class="zoomButton fitZoom">适应窗口</button>
+            <button class="zoomButton" data-zoom="1">1×</button>
+            <button class="zoomButton" data-zoom="1.5">1.5×</button>
+            <button class="zoomButton" data-zoom="2">2×</button>
+            <button class="zoomButton" data-zoom="3">3×</button>
+            <button class="iconButton zoomIn" title="放大">+</button>
+          </div>
+          <div class="toolGroup">
+            <button class="undoButton">撤销一条</button>
+            <button class="clearButton">清空本图</button>
+          </div>
+          <button class="refineButton">识别人工描线</button>
+        </div>
+        <div class="canvasViewport"><div class="canvasStage"><canvas class="reviewCanvas"></canvas></div></div>
+        <div class="sourceLabel"></div>
+        <div class="guideList"></div>`;
+      const canvas = panelEl.querySelector("canvas");
+      canvas.width = overview.displayWidth;
+      canvas.height = overview.displayHeight;
+      const image = new Image();
+      const panel = {
+        panel: panelEl,
+        key,
+        overview,
+        overviewIndex,
+        canvas,
+        ctx: canvas.getContext("2d"),
+        viewport: panelEl.querySelector(".canvasViewport"),
+        image,
+        zoom: 1,
+        temporaryStroke: []
+      };
+      canvas.style.cursor = "crosshair";
+      panelEl.querySelector(".sourceLabel").textContent = overview.sourceFile;
+      const updateModes = () => panelEl.querySelector(".drawMode").classList.add("active");
+      panelEl.querySelector(".zoomOut").onclick = () => setPanelZoom(panel, panel.zoom / 1.25);
+      panelEl.querySelector(".zoomIn").onclick = () => setPanelZoom(panel, panel.zoom * 1.25);
+      panelEl.querySelector(".fitZoom").onclick = () => fitPanel(panel);
+      panelEl.querySelectorAll("[data-zoom]").forEach(button => button.onclick = () => setPanelZoom(panel, Number(button.dataset.zoom)));
+      panelEl.querySelector(".undoButton").onclick = () => undoGuide(panel);
+      panelEl.querySelector(".clearButton").onclick = () => clearOverview(panel);
+      panelEl.querySelector(".refineButton").onclick = () => refineOverview(panel);
+      updateModes();
+      attachCanvasInteractions(panel);
+      renderGuideList(panel);
+      image.onload = () => { drawScene(panel); requestAnimationFrame(() => fitPanel(panel)); };
+      image.src = overview.image;
+      return panel;
+    }
+
+    function renderRegion() {
+      closePopup();
+      const key = currentKey();
+      if (!key) {
+        workspace.innerHTML = '<div class="empty">当前筛选条件下没有脑区。</div>';
+        activePanel = null;
+        return;
+      }
+      const review = ensureReview(key);
+      const refinedGuideIds = new Set(review.refinedCandidates.map(item => item.guideId));
+      const unresolved = review.guideStrokes.filter(item => !refinedGuideIds.has(item.guideId)).length;
+      const overviews = key.overviews || [];
+      const autoPending = pendingSuggestionCount(key);
+      const autoMetric = autoSuggestionsEnabled && suggestionsFor(key).length
+        ? `<span id="metricAutoPendingCount" class="metric">自动待审 ${autoPending}</span>`
+        : "";
+      const autoLegend = autoSuggestionsEnabled && suggestionsFor(key).length
+        ? `<span><i class="swatch" style="background:var(--suggestion)"></i>自动建议/待审核</span>`
+        : "";
+      let activeIndex = Math.min(activeOverviewByKey[key.keyId] || 0, Math.max(0, overviews.length - 1));
+      activeOverviewByKey[key.keyId] = activeIndex;
+      workspace.innerHTML = `
+        <div class="regionHead">
+          <div>
+            <div class="regionTitle">${key.folder} | ${key.region}</div>
+            <div class="metrics">
+              <span id="metricReviewStatus" class="metric">${review.confirmed ? "已确认" : "待确认"}</span>
+              <span class="metric">脑片 ${overviews.length}</span>
+              <span id="metricGuideCount" class="metric">人工描线 ${manualGuideCount(review)}</span>
+              <span id="metricUnresolvedCount" class="metric">待识别 ${unresolved}</span>
+              <span id="metricSelectedCount" class="metric">保留 ${review.selectedCandidateIds.length}</span>
+              ${autoMetric}
+            </div>
+          </div>
+          <div class="legend">
+            <span><i class="swatch" style="background:var(--guide)"></i>人工描线/待识别</span>
+            ${autoLegend}
+            <span><i class="swatch" style="background:var(--selected)"></i>精修后保留</span>
+            <span><i class="swatch" style="background:var(--alternative)"></i>精修后排除</span>
+          </div>
+        </div>
+        <div id="imageTabs" class="imageTabs"></div>
+        <div id="panelHost"></div>`;
+      const tabs = document.getElementById("imageTabs");
+      overviews.forEach((overview, index) => {
+        const button = document.createElement("button");
+        const name = overview.sourceFile.split(/[\\/]/).pop();
+        button.textContent = `${index + 1}. ${name}`;
+        button.title = overview.sourceFile;
+        if (index === activeIndex) button.classList.add("active");
+        button.onclick = () => { activeOverviewByKey[key.keyId] = index; renderRegion(); };
+        tabs.appendChild(button);
+      });
+      if (!overviews.length) {
+        document.getElementById("panelHost").innerHTML = '<div class="empty">该脑区没有可加载的原始脑片，不能进行人工描线。</div>';
+        activePanel = null;
+      } else {
+        activePanel = makePanel(key, overviews[activeIndex], activeIndex);
+        document.getElementById("panelHost").appendChild(activePanel.panel);
+      }
+      const confirmButton = document.getElementById("confirm");
+      confirmButton.classList.toggle("confirmed", review.confirmed);
+      confirmButton.textContent = review.confirmed ? "当前脑区已确认" : "确认当前脑区";
+    }
+
+    function setCandidateSelected(candidateId, keep) {
+      const key = currentKey();
+      const review = ensureReview(key);
+      const selected = new Set(review.selectedCandidateIds);
+      if (keep) {
+        selected.add(candidateId);
+      } else {
+        selected.delete(candidateId);
+      }
+      review.selectedCandidateIds = [...selected];
+      review.confirmed = false;
+      updateProgress(); refreshCurrentMetrics(); renderKeys();
+      if (activePanel) { drawScene(activePanel); renderGuideList(activePanel); }
+      const candidate = review.refinedCandidates.find(item => item.candidateId === candidateId);
+      if (reviewPopup.classList.contains("visible") && candidate) updatePopup(candidate, key);
+      scheduleSave();
+    }
+
+    function closePopup() {
+      reviewPopup.classList.remove("visible");
+      popupPinned = false;
+      reviewPopup.dataset.candidateId = "";
+      reviewPopup.dataset.suggestionId = "";
+    }
+
+    function applyPopupZoom(value) {
+      popupZoom = value;
+      const image = reviewPopup.querySelector(".popupViewport img");
+      if (!image) return;
+      const resize = () => {
+        image.style.width = `${Math.max(1, image.naturalWidth) * value}px`;
+        requestAnimationFrame(() => {
+          const viewport = reviewPopup.querySelector(".popupViewport");
+          viewport.scrollLeft = Math.max(0, (viewport.scrollWidth - viewport.clientWidth) / 2);
+          viewport.scrollTop = Math.max(0, (viewport.scrollHeight - viewport.clientHeight) / 2);
+        });
+      };
+      if (image.complete) resize(); else image.onload = resize;
+      reviewPopup.querySelectorAll("[data-popup-zoom]").forEach(button => button.classList.toggle("active", Number(button.dataset.popupZoom) === value));
+    }
+
+    function updatePopup(candidate, key) {
+      const selected = ensureReview(key).selectedCandidateIds.includes(candidate.candidateId);
+      reviewPopup.dataset.candidateId = candidate.candidateId;
+      reviewPopup.dataset.suggestionId = "";
+      reviewPopup.innerHTML = `
+        <div class="popupHead"><strong>人工描线精修结果</strong><span>${selected ? "已保留（蓝色）" : "已排除（橙色）"}</span><span class="metric">${candidate.provisionalLengthUm.toFixed(1)} µm</span><span class="spacer"></span><button class="popupClose" title="关闭">×</button></div>
+        <div class="popupViewport"><img src="${candidate.images.detail}" alt="神经元局部图"></div>
+        <div class="popupZoom"><span>原始像素放大：</span><button data-popup-zoom="2">2×</button><button data-popup-zoom="3">3×</button><button data-popup-zoom="4">4×</button></div>
+        <div class="popupActions"><button class="keepAction" ${selected ? "disabled" : ""}>保留为蓝色</button><button class="excludeAction" ${selected ? "" : "disabled"}>排除为橙色</button></div>`;
+      reviewPopup.querySelector(".popupClose").onclick = closePopup;
+      reviewPopup.querySelectorAll("[data-popup-zoom]").forEach(button => button.onclick = () => applyPopupZoom(Number(button.dataset.popupZoom)));
+      reviewPopup.querySelector(".keepAction").onclick = () => setCandidateSelected(candidate.candidateId, true);
+      reviewPopup.querySelector(".excludeAction").onclick = () => setCandidateSelected(candidate.candidateId, false);
+      applyPopupZoom(popupZoom);
+    }
+
+    function positionPopup(event) {
+      const width = reviewPopup.offsetWidth, height = reviewPopup.offsetHeight;
+      let left = (event?.clientX || 500) + 16;
+      let top = (event?.clientY || 100) - 40;
+      if (left + width > innerWidth - 12) left = (event?.clientX || innerWidth) - width - 16;
+      if (top + height > innerHeight - 12) top = innerHeight - height - 12;
+      reviewPopup.style.left = `${Math.max(12, left)}px`;
+      reviewPopup.style.top = `${Math.max(12, top)}px`;
+    }
+
+    function openPopup(candidate, key, event) {
+      updatePopup(candidate, key);
+      reviewPopup.classList.add("visible");
+      positionPopup(event);
+      popupPinned = true;
+    }
+
+    function updateAutoSuggestionPopup(suggestion, key, busy = false) {
+      reviewPopup.dataset.candidateId = "";
+      reviewPopup.dataset.suggestionId = suggestion.suggestionId;
+      reviewPopup.innerHTML = `
+        <div class="popupHead"><strong>自动神经元建议</strong><span>待人工审核</span><span class="metric">模型评分 ${Number(suggestion.score).toFixed(3)}</span><span class="metric">不确定度 ${Number(suggestion.uncertainty).toFixed(3)}</span><span class="spacer"></span><button class="popupClose" title="关闭">×</button></div>
+        <div class="popupViewport"><img src="${suggestion.images.detail}" alt="自动建议神经元局部图"></div>
+        <div class="popupZoom"><span>原始像素放大：</span><button data-popup-zoom="2">2×</button><button data-popup-zoom="3">3×</button><button data-popup-zoom="4">4×</button></div>
+        <div class="popupActions"><button class="keepAction" ${busy ? "disabled" : ""}>接受并精修</button><button class="excludeAction" ${busy ? "disabled" : ""}>拒绝此建议</button></div>`;
+      reviewPopup.querySelector(".popupClose").onclick = closePopup;
+      reviewPopup.querySelectorAll("[data-popup-zoom]").forEach(button => button.onclick = () => applyPopupZoom(Number(button.dataset.popupZoom)));
+      reviewPopup.querySelector(".keepAction").onclick = () => acceptAutoSuggestion(suggestion, key);
+      reviewPopup.querySelector(".excludeAction").onclick = () => rejectAutoSuggestion(suggestion, key);
+      applyPopupZoom(popupZoom);
+    }
+
+    function openAutoSuggestionPopup(suggestion, key, event) {
+      updateAutoSuggestionPopup(suggestion, key);
+      reviewPopup.classList.add("visible");
+      positionPopup(event);
+      popupPinned = true;
+    }
+
+    function renderAfterAutoDecision(key) {
+      updateProgress();
+      renderKeys();
+      if (currentKeyId === key.keyId) renderRegion();
+    }
+
+    async function acceptAutoSuggestion(suggestion, key) {
+      const review = ensureReview(key);
+      if (review.autoSuggestionDecisions?.[suggestion.suggestionId]) return;
+      const guideId = `auto-${suggestion.suggestionId}`;
+      if (review.guideStrokes.some(item => item.guideId === guideId)) {
+        saveStatus.textContent = `自动建议 ${suggestion.suggestionId} 已存在对应描线`;
+        return;
+      }
+      const previousReview = JSON.parse(JSON.stringify(review));
+      const guide = {
+        guideId,
+        overviewIndex: suggestion.overviewIndex,
+        sourceFile: suggestion.sourceFile,
+        pointsOriginalPixels: suggestion.pathOriginalPixels.map(point => [...point])
+      };
+      updateAutoSuggestionPopup(suggestion, key, true);
+      saveStatus.textContent = `正在精修自动建议 ${suggestion.suggestionId}...`;
+      try {
+        const response = await fetch("/refine-guides", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            schemaVersion: STATE_SCHEMA,
+            baseManifestSha256: manifest.guidedBaseManifestSha256,
+            keyId: key.keyId,
+            guideStrokes: [guide]
+          })
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.error || "自动建议精修失败");
+        if (result.apiVersion !== SERVER_API_VERSION || result.algorithmVersion !== GUIDED_ALGORITHM) {
+          throw new Error("自动建议精修服务版本不匹配，请重启本地服务");
+        }
+        if (!Array.isArray(result.candidates) || result.candidates.length !== 1) {
+          throw new Error("自动建议没有生成唯一精修结果");
+        }
+        const candidate = result.candidates[0];
+        review.guideStrokes.push(guide);
+        review.refinedCandidates.push(candidate);
+        review.selectedCandidateIds = [...new Set([...review.selectedCandidateIds, candidate.candidateId])];
+        review.autoSuggestionDecisions = {
+          ...(review.autoSuggestionDecisions || {}),
+          [suggestion.suggestionId]: "accepted"
+        };
+        review.confirmed = false;
+        renderAfterAutoDecision(key);
+        await saveState({silentStatus: true});
+        saveStatus.textContent = `已接受并精修自动建议 ${suggestion.suggestionId}`;
+        if (currentKeyId === key.keyId) openPopup(candidate, key, {clientX: 500, clientY: 100});
+        else closePopup();
+      } catch (error) {
+        keyReviews[key.keyId] = previousReview;
+        renderAfterAutoDecision(key);
+        saveStatus.textContent = `接受失败：${error.message}`;
+        if (currentKeyId === key.keyId) {
+          updateAutoSuggestionPopup(suggestion, key);
+          reviewPopup.classList.add("visible");
+        }
+      }
+    }
+
+    async function rejectAutoSuggestion(suggestion, key) {
+      const review = ensureReview(key);
+      if (review.autoSuggestionDecisions?.[suggestion.suggestionId]) return;
+      const previousReview = JSON.parse(JSON.stringify(review));
+      updateAutoSuggestionPopup(suggestion, key, true);
+      review.autoSuggestionDecisions = {
+        ...(review.autoSuggestionDecisions || {}),
+        [suggestion.suggestionId]: "rejected"
+      };
+      review.confirmed = false;
+      renderAfterAutoDecision(key);
+      try {
+        await saveState({silentStatus: true});
+        saveStatus.textContent = `已拒绝自动建议 ${suggestion.suggestionId}`;
+        closePopup();
+      } catch (error) {
+        keyReviews[key.keyId] = previousReview;
+        renderAfterAutoDecision(key);
+        saveStatus.textContent = `拒绝失败：${error.message}`;
+        if (currentKeyId === key.keyId) {
+          updateAutoSuggestionPopup(suggestion, key);
+          reviewPopup.classList.add("visible");
+        }
+      }
+    }
+
+    async function confirmRegion() {
+      const key = currentKey();
+      if (!key || confirmingKeyId) return;
+      const review = ensureReview(key);
+      const refinedGuides = new Set(review.refinedCandidates.map(item => item.guideId));
+      const unresolved = review.guideStrokes.filter(item => !refinedGuides.has(item.guideId));
+      const minimum = Number(key.minimumRetained ?? 3);
+      if (unresolved.length) {
+        saveStatus.textContent = `仍有 ${unresolved.length} 条人工描线未识别`;
+        return;
+      }
+      if (review.selectedCandidateIds.length < minimum) {
+        saveStatus.textContent = `至少保留 ${minimum} 条神经元`;
+        return;
+      }
+      const pendingAuto = pendingSuggestionCount(key);
+      if (pendingAuto && !window.confirm(
+        `当前脑区还有 ${pendingAuto} 条自动神经元建议未审核。\n\n` +
+        "选择“确定”将跳过这些剩余建议并确认当前脑区；选择“取消”返回继续审核。"
+      )) {
+        saveStatus.textContent = `当前脑区仍有 ${pendingAuto} 条自动建议待审核`;
+        return;
+      }
+      const index = Math.max(0, visibleKeys.findIndex(item => item.keyId === key.keyId));
+      const nextKeyId = visibleKeys[index + 1]?.keyId || null;
+      const confirmButton = document.getElementById("confirm");
+      confirmingKeyId = key.keyId;
+      review.confirmed = true;
+      confirmButton.disabled = true;
+      confirmButton.textContent = "正在确认并保存...";
+      saveStatus.textContent = `正在保存 ${key.folder} | ${key.region}...`;
+      try {
+        await saveState({silentStatus: true});
+      } catch (error) {
+        review.confirmed = false;
+        updateProgress(); refreshCurrentMetrics(); renderKeys();
+        saveStatus.textContent = `确认失败：${error.message}`;
+        confirmButton.disabled = false;
+        confirmingKeyId = null;
+        return;
+      }
+      updateProgress(); refreshCurrentMetrics(); renderKeys();
+      saveStatus.textContent = `已确认并保存 ${key.folder} | ${key.region}`;
+      await new Promise(resolve => setTimeout(resolve, 350));
+      if (nextKeyId) {
+        currentKeyId = nextKeyId;
+        closePopup(); rebuildVisible();
+        const next = currentKey();
+        saveStatus.textContent = next
+          ? `已确认 ${key.region}；已进入 ${next.folder} | ${next.region}`
+          : `已确认并保存 ${key.folder} | ${key.region}`;
+      } else {
+        rebuildVisible();
+        saveStatus.textContent = `已确认并保存 ${key.folder} | ${key.region}；当前筛选已到末尾`;
+      }
+      confirmButton.disabled = false;
+      confirmingKeyId = null;
+    }
+
+    function clearCurrentKey() {
+      const key = currentKey();
+      if (!key || !confirm("清空当前脑区全部人工描线和精修结果？此操作会自动保存。")) return;
+      const cleared = {confirmed: false, guideStrokes: [], refinedCandidates: [], selectedCandidateIds: []};
+      if (autoSuggestionsEnabled || review.autoSuggestionDecisions) cleared.autoSuggestionDecisions = {};
+      keyReviews[key.keyId] = cleared;
+      closePopup(); updateProgress(); renderKeys(); renderRegion(); scheduleSave();
+    }
+
+    function moveRegion(delta) {
+      if (!visibleKeys.length) return;
+      const index = Math.max(0, visibleKeys.findIndex(key => key.keyId === currentKeyId));
+      currentKeyId = visibleKeys[Math.min(visibleKeys.length - 1, Math.max(0, index + delta))].keyId;
+      closePopup(); renderKeys(); renderRegion();
+    }
+
+    function scheduleSave() {
+      saveStatus.textContent = "未保存";
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => saveState().catch(error => saveStatus.textContent = error.message), 700);
+    }
+
+    async function saveState({silentStatus = false} = {}) {
+      clearTimeout(saveTimer);
+      const revision = ++saveRevision;
+      const snapshot = JSON.parse(JSON.stringify(keyReviews));
+      const request = saveQueue.catch(() => undefined).then(async () => {
+        const response = await fetch("/save-review", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            schemaVersion: STATE_SCHEMA,
+            baseManifestSha256: manifest.guidedBaseManifestSha256,
+            keyReviews: snapshot
+          })
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.error || "保存失败");
+        if (result.apiVersion !== SERVER_API_VERSION) {
+          throw new Error("本地审核服务版本过旧，请重新启动审核网页服务");
+        }
+        if (!silentStatus && revision === saveRevision) {
+          saveStatus.textContent = `已保存 ${result.savedAtLocalTime}`;
+        }
+        return result;
+      });
+      saveQueue = request.catch(() => undefined);
+      return request;
+    }
+
+    async function loadAutoSuggestions() {
+      const response = await fetch("auto_neuron_suggestions.json", {cache: "no-store"});
+      if (response.status === 404) return;
+      if (!response.ok) throw new Error("自动神经元建议文件无法加载");
+      const payload = await response.json();
+      if (payload.schemaVersion !== AUTO_SUGGESTIONS_SCHEMA) {
+        throw new Error("自动神经元建议文件版本不匹配");
+      }
+      if (payload.enabled === false) return;
+      if (payload.enabled !== true) throw new Error("自动神经元建议启用状态无效");
+      if (payload.baseManifestSha256 !== manifest.guidedBaseManifestSha256) {
+        throw new Error("自动神经元建议与当前脑片总览不匹配");
+      }
+      if (!/^[0-9a-f]{64}$/i.test(String(payload.selectorModelSha256 || ""))) {
+        throw new Error("自动神经元选择模型签名无效");
+      }
+      if (!payload.keys || typeof payload.keys !== "object" || Array.isArray(payload.keys)) {
+        throw new Error("自动神经元建议脑区索引无效");
+      }
+      const keyMap = new Map(keys.map(key => [key.keyId, key]));
+      const seenIds = new Set();
+      const loaded = new Map();
+      for (const [keyId, suggestions] of Object.entries(payload.keys)) {
+        const key = keyMap.get(keyId);
+        if (!key || !Array.isArray(suggestions)) {
+          throw new Error(`自动神经元建议包含无效脑区：${keyId}`);
+        }
+        for (const suggestion of suggestions) {
+          const overview = key.overviews?.[Number(suggestion.overviewIndex)];
+          const suggestionId = String(suggestion.suggestionId || "");
+          const validPath = Array.isArray(suggestion.pathOriginalPixels)
+            && suggestion.pathOriginalPixels.length >= 2
+            && suggestion.pathOriginalPixels.every(point => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite));
+          if (!suggestionId || seenIds.has(suggestionId)
+              || suggestion.keyId !== keyId
+              || suggestion.folder !== key.folder
+              || suggestion.region !== key.region
+              || !overview
+              || suggestion.sourceFile !== overview.sourceFile
+              || !validPath
+              || !Number.isFinite(Number(suggestion.score))
+              || !Number.isFinite(Number(suggestion.uncertainty))
+              || !suggestion.images?.detail
+              || !suggestion.images?.context) {
+            throw new Error(`自动神经元建议内容无效：${keyId} / ${suggestionId || "缺少ID"}`);
+          }
+          seenIds.add(suggestionId);
+        }
+        loaded.set(keyId, suggestions);
+      }
+      autoSuggestionsByKey = loaded;
+      autoSuggestionsEnabled = true;
+    }
+
+    async function init() {
+      const serverInfo = await fetch("/server-info", {cache: "no-store"}).then(response => response.json());
+      if (!serverInfo.ok || serverInfo.apiVersion !== SERVER_API_VERSION || serverInfo.maxSelectedCandidates !== null) {
+        throw new Error("本地审核服务版本不匹配，请重启服务后刷新页面");
+      }
+      manifest = await fetch("candidate_manifest.json", {cache: "no-store"}).then(response => response.json());
+      if (!manifest.guidedBaseManifestSha256) throw new Error("人工引导总览尚未生成");
+      if (manifest.overviewBuild?.missingKeyIds?.length) throw new Error("脑片总览生成不完整");
+      keys = manifest.keys || [];
+      for (const region of [...new Set(keys.map(item => item.region))].sort()) {
+        const option = document.createElement("option");
+        option.value = region; option.textContent = region; regionFilter.appendChild(option);
+      }
+      await loadAutoSuggestions();
+      const stateReply = await fetch("/review-state", {cache: "no-store"}).then(response => response.json());
+      const state = stateReply.state || {};
+      if (state.schemaVersion === STATE_SCHEMA && state.baseManifestSha256 === manifest.guidedBaseManifestSha256) {
+        keyReviews = state.keyReviews || {};
+      }
+      keys.forEach(ensureReview);
+      for (const folder of [...new Set(keys.map(item => item.folder))].sort()) {
+        const option = document.createElement("option");
+        option.value = folder; option.textContent = folder; folderFilter.appendChild(option);
+      }
+      currentKeyId = keys[0]?.keyId || null;
+      updateProgress(); rebuildVisible();
+    }
+
+    document.getElementById("prev").onclick = () => moveRegion(-1);
+    document.getElementById("next").onclick = () => moveRegion(1);
+    document.getElementById("reset").onclick = clearCurrentKey;
+    document.getElementById("confirm").onclick = confirmRegion;
+    document.getElementById("save").onclick = () => saveState().catch(error => saveStatus.textContent = error.message);
+    for (const element of [folderFilter, regionFilter, statusFilter]) element.onchange = rebuildVisible;
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape") { closePopup(); magnifier.classList.remove("visible"); }
+      if (event.target.matches("select,input,textarea")) return;
+      if (event.key === "ArrowLeft") moveRegion(-1);
+      if (event.key === "ArrowRight") moveRegion(1);
+    });
+    init().catch(error => { workspace.innerHTML = `<div class="empty">${error.message}</div>`; });
+  </script>
+</body>
+</html>

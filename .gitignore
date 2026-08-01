@@ -4,6 +4,9 @@
 *.tiff
 tiff_output/
 *.xlsx
+*.xls
+*.pzfx
+*.pdf
 
 # Generated outputs
 spine_results*/
@@ -11,6 +14,26 @@ spine_density*/
 spine_final*/
 test_skill_output/
 *_output/
+**/bases/
+**/item_cache/
+**/saved_rois/
+**/roi_state_history/
+**/key_overviews/
+**/candidate_details/
+**/spine_review_assets/
+**/spine_review_state*.json
+**/review_state*.json
+**/pilot_private_map*.json
+**/candidate_manifest.json
+**/roi_manifest.json
+**/unique_neuron_selection.json
+**/pending_proposals*.json
+**/auto_neuron_suggestions.json
+*.npy
+*.npz
+*.pt
+*.pth
+!dentrite-spines-v3/scripts/runtime/models/*.pt
 
 # Generated images
 *.png
@@ -18,6 +41,8 @@ test_skill_output/
 # Python cache
 __pycache__/
 *.pyc
+.venv/
+venv/
 
 # OS/IDE
 .DS_Store

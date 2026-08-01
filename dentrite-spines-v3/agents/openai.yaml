@@ -1,0 +1,4 @@
+interface:
+  display_name: "Dendrite Spines v3.1"
+  short_description: "Human-reviewed Golgi spine density workflow."
+  default_prompt: "Use $dentrite-spines-v3 to review CA1/CA3/DG/Ect/PRh ROIs and dendrites from raw 60x images, run blinded point-level spine QC, validate path-aware models without scale factors, and export an audited density workbook."
